@@ -25,6 +25,10 @@ const LINK_OVERLAP = 2; // metres each connector reaches into the rings it joins
 const ENTRANCE_GAP = 2.5; // metres of perimeter wall cleared either side of a door: a 5 m opening, so a slightly off-centre approach still goes through
 const LOBBY_R = 8; // metres: open floor around each entrance, so a door never opens into a closet
 const PERIMETER_STEP = 0.5; // metres between perimeter samples
+const PERIMETER_MEET = 0.3; // metres: an outer wall that ends this near another's line ends on it
+const PARTITION_REACH = 3.2; // metres (a cell and a little): how far a partition's loose end is carried on to the outer wall
+const PARTITION_MIN = 0.05; // metres: a shorter piece of wall is not drawn
+const PARTITION_GAP = 2 * core.WALL_MARGIN; // metres: a gap beside the outer wall that no walker fits through
 const TURN_COST = 2; // corridors prefer straight runs and L-turns to staircases
 const NODE_CELL_COST = 8; // a corridor avoids running over another room's node
 const NODE_CLEARANCE = core.WALL_MARGIN + 0.2; // no wall this close to a room, elevator, stairs or door point
@@ -55,6 +59,16 @@ function segSegClosest(a1, a2, b1, b2) {
 }
 
 const edgesOf = (ring) => ring.map((p, i) => [p, ring[(i + 1) % ring.length]]);
+
+/** How far along the ray p + t·d (d a unit vector) it crosses the segment a-b; null if it does not. */
+function rayHit(p, d, a, b) {
+  const e = sub(b, a);
+  const den = d[0] * e[1] - d[1] * e[0];
+  if (Math.abs(den) < 1e-12) return null;
+  const w = sub(a, p);
+  const u = (w[0] * d[1] - w[1] * d[0]) / den;
+  return u >= -1e-9 && u <= 1 + 1e-9 ? (w[0] * e[1] - w[1] * e[0]) / den : null;
+}
 
 /**
  * The closest pair of edges between two rings. Several pairs tie at a shared
@@ -360,13 +374,163 @@ function perimeterWalls(rings, links, entrances) {
       flush();
     }
   });
-  return out;
+  return weldEnds(out);
+}
+
+/**
+ * Outer walls that end near another end ON it. Where two shapes meet, the rule above yields a
+ * wall once it is within 10 cm of the other shape: it stopped 10 to 15 cm short of the wall it
+ * joins, or ran 10 cm past the corner. Each loose end is moved along its own line, by
+ * PERIMETER_MEET at most, to where it crosses the other wall (or, failing that, the other
+ * wall's line that much past its end, so two walls that both stop short meet at their
+ * corner). Two outlines that leave a shared corner a few degrees apart cross nowhere near:
+ * there the later wall begins beside the earlier one, and a short piece closes the two.
+ */
+function weldEnds(walls) {
+  const ends = (w) => [[w[0], w[1]], [w[2], w[3]]];
+  const welded = walls.map((w) => w.slice());
+  const caps = [];
+  walls.forEach((w, k) => {
+    const [a, b] = ends(w);
+    const l = len(sub(b, a));
+    ends(w).forEach((e, which) => {
+      const out = which ? [(b[0] - a[0]) / l, (b[1] - a[1]) / l] : [(a[0] - b[0]) / l, (a[1] - b[1]) / l];
+      let near = { dist: Infinity, p: null };
+      let best = null; // { t: how far to move, past: how far beyond the other wall's own ends the meeting point is }
+      walls.forEach((o, m) => {
+        if (m === k) return;
+        const [p, q] = ends(o);
+        const c = closestOnSeg(e, p, q).p;
+        if (len(sub(c, e)) < near.dist) near = { dist: len(sub(c, e)), p: c };
+        const lo = len(sub(q, p));
+        const u = [(q[0] - p[0]) / lo, (q[1] - p[1]) / lo];
+        const t = rayHit(e, out, sub(p, [u[0] * PERIMETER_MEET, u[1] * PERIMETER_MEET]), [q[0] + u[0] * PERIMETER_MEET, q[1] + u[1] * PERIMETER_MEET]);
+        if (t === null || Math.abs(t) > PERIMETER_MEET || t <= 0.1 - l) return;
+        const x = [e[0] + out[0] * t, e[1] + out[1] * t];
+        const past = len(sub(closestOnSeg(x, p, q).p, x)) > 0.02 ? 1 : 0;
+        if (!best || past < best.past || (past === best.past && Math.abs(t) < Math.abs(best.t))) best = { t, past };
+      });
+      if (near.dist < 0.005) return; // it meets one already
+      if (best) {
+        welded[k][which * 2] = round(e[0] + out[0] * best.t);
+        welded[k][which * 2 + 1] = round(e[1] + out[1] * best.t);
+      } else if (near.dist <= PERIMETER_MEET) {
+        caps.push([...e, ...near.p].map((v) => round(v)));
+      }
+    });
+  });
+  return [...welded, ...caps];
+}
+
+/**
+ * The partitions as they are drawn. The grid's walls are whole cell edges, and the outline is
+ * not on the grid: a wall between two cells on the floor can run on through the outer wall
+ * (it stood up to 1.5 m outside the building), and a wall that ends at a cell whose centre is
+ * off the floor stops short of the outer wall, leaving a gap into the room behind it. So each
+ * run of wall is cut to the floor's shapes, and a loose end beside a cell that is off the
+ * floor is carried on along its own line to the outer wall it was heading for.
+ * @returns {{partitions: number[][], stubs: number[][]}} [x1, z1, x2, z2] each; `stubs` are the
+ *   carried-on pieces alone: no cell edge stands for them, so the walker and the routes are
+ *   given them as walls of their own.
+ */
+function partitionWalls({ frame, cells, walls }, shapes, perimeter, nearNode) {
+  const onFloor = (p) => shapes.some((r) => contains(r, p));
+  const outline = shapes.flatMap(edgesOf);
+  const inside = (i, j) => core.inGrid(frame, i, j) && cells[j * frame.cols + i] !== core.OUTSIDE;
+  // Runs of wall along the grid's lines, and whether each end is loose: not both cells
+  // beside the next edge along the line are on the floor.
+  const runs = [];
+  for (let i = 0; i < frame.cols; i++) {
+    let start = -1;
+    for (let j = 0; j <= frame.rows; j++) {
+      const on = j < frame.rows && (walls[j * frame.cols + i] & core.WALL_U) !== 0;
+      if (on && start < 0) start = j;
+      if (!on && start >= 0) {
+        runs.push({ a: core.toWorld(frame, i + 1, start), b: core.toWorld(frame, i + 1, j),
+          looseA: !(inside(i, start - 1) && inside(i + 1, start - 1)), looseB: !(inside(i, j) && inside(i + 1, j)) });
+        start = -1;
+      }
+    }
+  }
+  for (let j = 0; j < frame.rows; j++) {
+    let start = -1;
+    for (let i = 0; i <= frame.cols; i++) {
+      const on = i < frame.cols && (walls[j * frame.cols + i] & core.WALL_V) !== 0;
+      if (on && start < 0) start = i;
+      if (!on && start >= 0) {
+        runs.push({ a: core.toWorld(frame, start, j + 1), b: core.toWorld(frame, i, j + 1),
+          looseA: !(inside(start - 1, j) && inside(start - 1, j + 1)), looseB: !(inside(i, j) && inside(i, j + 1)) });
+        start = -1;
+      }
+    }
+  }
+  const met = (p, own) => runs.some((r) => r !== own && len(sub(closestOnSeg(p, r.a, r.b).p, p)) < 0.02)
+    || perimeter.some(([x1, z1, x2, z2]) => len(sub(closestOnSeg(p, [x1, z1], [x2, z2]).p, p)) < 0.02);
+  // From a loose end, along the wall's own line: the outer wall it reaches first, if the way
+  // there is floor and passes no room, lift, stair or door point.
+  const reach = (p, d, own) => {
+    if (met(p, own)) return 0;
+    let best = null;
+    for (const [x1, z1, x2, z2] of perimeter) {
+      const t = rayHit(p, d, [x1, z1], [x2, z2]);
+      if (t !== null && t > 0 && t <= PARTITION_REACH && (best === null || t < best)) best = t;
+    }
+    if (best === null) return 0;
+    const end = [p[0] + d[0] * best, p[1] + d[1] * best];
+    if (!onFloor(lerp(p, end, 0.5)) || nearNode(p, end)) return 0;
+    return best;
+  };
+  const toOuter = (p) => perimeter.reduce((best, [x1, z1, x2, z2]) => {
+    const c = closestOnSeg(p, [x1, z1], [x2, z2]).p;
+    const dist = len(sub(c, p));
+    return dist < best.dist ? { dist, p: c } : best;
+  }, { dist: Infinity, p: null });
+  const partitions = [];
+  const stubs = [];
+  const seg = (p, q) => [...p, ...q].map((v) => round(v));
+  // A loose end that reaches no outer wall along its own line (it runs beside one, or ends
+  // at a pocket of the outline) but has one within a gap no walker fits through: closed
+  // straight across to it.
+  const closeAcross = (p, own) => {
+    if (met(p, own)) return;
+    const near = toOuter(p);
+    if (near.dist < 0.02 || near.dist >= PARTITION_GAP || !onFloor(lerp(p, near.p, 0.5)) || nearNode(p, near.p)) return;
+    partitions.push(seg(p, near.p));
+    stubs.push(seg(p, near.p));
+  };
+  for (const run of runs) {
+    const L = len(sub(run.b, run.a));
+    const d = [(run.b[0] - run.a[0]) / L, (run.b[1] - run.a[1]) / L];
+    const at = (t) => [run.a[0] + d[0] * t, run.a[1] + d[1] * t];
+    const ts = [0, L];
+    for (const [p, q] of outline) { const t = rayHit(run.a, d, p, q); if (t !== null && t > 1e-6 && t < L - 1e-6) ts.push(t); }
+    ts.sort((x, y) => x - y);
+    const kept = []; // stretches of the run that are on the floor
+    for (let k = 0; k + 1 < ts.length; k++) {
+      if (ts[k + 1] - ts[k] < 1e-6 || !onFloor(at((ts[k] + ts[k + 1]) / 2))) continue;
+      if (kept.length && Math.abs(kept[kept.length - 1][1] - ts[k]) < 1e-6) kept[kept.length - 1][1] = ts[k + 1];
+      else kept.push([ts[k], ts[k + 1]]);
+    }
+    for (const [t0, t1] of kept) {
+      const before = t0 === 0 && run.looseA ? reach(run.a, [-d[0], -d[1]], run) : 0;
+      const after = t1 === L && run.looseB ? reach(run.b, d, run) : 0;
+      if (t1 + after - (t0 - before) < PARTITION_MIN) continue;
+      // a piece that lies within the outer wall's own thickness from end to end draws nothing
+      if ([t0, (t0 + t1) / 2, t1].every((t) => toOuter(at(t)).dist < core.WALL_T / 2)) continue;
+      partitions.push(seg(at(t0 - before), at(t1 + after)));
+      if (before > 0) stubs.push(seg(at(-before), run.a));
+      if (after > 0) stubs.push(seg(run.b, at(L + after)));
+      if (t0 === 0 && run.looseA && !before) closeAcross(run.a, run);
+      if (t1 === L && run.looseB && !after) closeAcross(run.b, run);
+    }
+  }
+  return { partitions, stubs };
 }
 
 /**
  * Plan a floor's interior.
  * @param {object} floor  { id, rings, links, nodes, stairs, entrances: [{x, z}] (points just inside the doors) }
- * @returns {object} interior: { frame, cells, walls, perimeter, rooms, doors, corridorCells }
+ * @returns {object} interior: { frame, cells, walls, perimeter, partitions, stubs, rooms, doors, corridorCells }
  */
 function planFloor(floor) {
   const rings = [...floor.rings, ...floor.links.map((l) => l.ring)];
@@ -592,11 +756,15 @@ function planFloor(floor) {
     }
   }
 
+  const drawn = partitionWalls({ frame, cells, walls }, rings, perimeter, nearNode);
+
   return {
     frame,
     cells: Array.from(cells),
     walls: Array.from(walls),
     perimeter,
+    partitions: drawn.partitions,
+    stubs: drawn.stubs,
     rooms: rooms.map((r) => r.id),
     moved,
     doors,

@@ -158,8 +158,13 @@ export function stepBlocked(interior, i, j, di, dj) {
 /**
  * Interior walls as world segments [x1, z1, x2, z2], collinear runs merged.
  * Perimeter walls are not included; they are `interior.perimeter`.
+ *
+ * A planned floor carries them as `interior.partitions`: the grid's runs cut to the floor's
+ * own shapes and closed against the outer wall (tools/lib/interior.js), since the outline is
+ * not on the grid. Without that list (an interior built by hand) they are the whole cell edges.
  */
 export function wallSegments(interior) {
+  if (interior.partitions) return interior.partitions;
   const { frame, walls } = interior;
   const out = [];
   // +u walls: vertical lines at u = i + 1, runs along v.
@@ -234,6 +239,10 @@ export function walkable(interior, rings, x, z, margin = WALL_MARGIN) {
   for (const [x1, z1, x2, z2] of interior.perimeter) {
     if (distToSeg(x, z, x1, z1, x2, z2) < margin) return false;
   }
+  // The pieces that close a partition against the outer wall: drawn, so solid.
+  for (const [x1, z1, x2, z2] of interior.stubs || []) {
+    if (distToSeg(x, z, x1, z1, x2, z2) < margin) return false;
+  }
   return true;
 }
 
@@ -263,7 +272,7 @@ function clearanceOf(interior, rings) {
       }
     }
   };
-  for (const seg of interior.perimeter) {
+  for (const seg of [...interior.perimeter, ...(interior.stubs || [])]) {
     mark(seg[0], seg[1], seg[2], seg[3], (id) => {
       const list = per[id] || (per[id] = []);
       if (list[list.length - 1] !== seg) list.push(seg);

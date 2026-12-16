@@ -31,9 +31,12 @@ const FLOOR_ORDER = ["LL", "1", "2", "3", "4", "5", "6", "7", "8", "10", "11", "
 const OUTLINE = "UC Davis Medical Center";
 // Parts of an OSM outline that are roofs over pavement, not enclosed floor:
 // cut from the floor shape and the outdoor collision shape, drawn as an awning.
-// Each is the lobe of the ring between the two vertices nearest `from` and `to`.
+// Each is the lobe of the ring between the two vertices nearest `from` and `to`: the two
+// points where the roof leaves the enclosed wall. (`to` was the canopy's own south-west
+// corner, one vertex early: the wall then ran 15 m out to that corner and 6.9 m back along
+// itself, 27 cm apart, and crossed itself.)
 const CANOPIES = {
-  [OUTLINE]: [{ from: [-206.06, -249.71], to: [-221.11, -248.67], label: "Main Entrance canopy" }],
+  [OUTLINE]: [{ from: [-206.06, -249.71], to: [-214.2, -248.88], label: "Main Entrance canopy" }],
 };
 const PAVILION = "Surgery and Emergency Services Pavilion";
 const TOWERS = ["UC Davis Davis Tower", "UC Davis University Tower", "UC Davis East Wing"];
