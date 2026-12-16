@@ -181,6 +181,7 @@ main { position: fixed; inset: 0; }
 .wf-row select:focus-visible, .wf-check input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .wf-check { display: flex; align-items: center; gap: 0.45rem; margin: 0.2rem 0 0.6rem; min-height: 32px; }
 .wf-check input { width: 24px; height: 24px; margin: 0; } /* 2.2 target-size recommendation */
+.wf-note { margin: 0.5rem 0 0; font-size: 0.82rem; color: var(--muted); line-height: 1.4; }
 .wf-summary { margin: 0.6rem 0 0; font-size: 0.9rem; font-weight: 700; color: var(--text); min-height: 1.2em; }
 .wf-steps { margin: 0.35rem 0 0; padding-left: 1.25rem; font-size: 0.83rem; line-height: 1.45; color: var(--text); }
 .wf-steps li + li { margin-top: 0.2rem; }

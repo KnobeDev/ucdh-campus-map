@@ -11,6 +11,7 @@ import { createPlayer } from "./player.js?v=27";
 import { createFloorPicker } from "./elevator-ui.js?v=9";
 import { buildRouteGraph, snapToGraph, obstacleRings } from "./route-core.js?v=3";
 import { createWayfinder } from "./wayfind.js?v=7";
+import { createGuideSound } from "./guide-sound.js?v=1";
 import { roomDestinations, liftChoices, liftHint } from "./wayfind-core.js?v=2";
 import { buildConstruction, buildPointLayers, buildPlaceMarkers } from "./layers.js?v=14";
 import { zoneListText } from "./caution-core.js?v=1";
@@ -25,7 +26,7 @@ import { loadAppConfig } from "./app-config.js?v=1";
 import { checkFun } from "./entitlement.js?v=1";
 import { initialPanelOpen, prefs } from "./minimap-core.js?v=1";
 import { wireTouch } from "./touch-controls.js?v=1";
-import { wireVr } from "./vr.js?v=1";
+import { wireVr } from "./vr.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 
@@ -495,6 +496,7 @@ async function boot() {
   const graph = buildRouteGraph(data.paths, { construction: data.construction, obstacles: obstacleRings(data.buildings, data.context) });
   const wayfinder = createWayfinder(world, { graph, hospital, player, say, ui: wayfindUi() });
   walker.setWayfinder(wayfinder);
+  const guideSound = createGuideSound({ world, player, wayfinder, speech, say, button: $("guide-btn") });
   const wayfindingWiring = wireWayfinding(data, hospital, player, wayfinder, graph, canvas, walker, session);
   const minimap = createMinimap({
     data, hospital, construction, player, overhead, wayfinder,
@@ -545,7 +547,7 @@ async function boot() {
     { speak: false });
   // A handle for devtools and the owner's own tests: the local build only.
   if (config.mode === "local") {
-    window.__ucd3d = { world, index, data, overhead, gauges, player, hospital, walker, wayfinder, wayfindingWiring, graph, sonar, picking, speech, captions, session, minimap, construction, config, joystick, vr };
+    window.__ucd3d = { world, index, data, overhead, gauges, player, hospital, walker, wayfinder, guideSound, wayfindingWiring, graph, sonar, picking, speech, captions, session, minimap, construction, config, joystick, vr };
   }
   // Members' extras (3d/fun/): loaded only after the server said yes, and never needed to
   // find your way. A file the server will not send, or a module that fails, changes nothing.
@@ -563,6 +565,7 @@ async function boot() {
     vr.update(dt); // in VR the controllers set this frame's walk and turn
     player.update(dt);
     wayfinder.update(dt);
+    guideSound.update(dt); // after the route is up to date for where the walker now is
     sonar.update(dt);
     session.update(dt);
     overhead.update(dt); // a no-op in VR: the camera rides a rig there, not the orbit (overhead.js)

@@ -15,7 +15,7 @@
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none'">
 <title>UC Davis Health — 3D Walkable Campus</title>
-<link rel="stylesheet" href="styles.css?v=27">
+<link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body>
 <main>
@@ -208,7 +208,9 @@
       <div class="hud-buttons">
         <button id="wf-go" type="button"><span class="btn-ico" aria-hidden="true">🧭</span><span class="btn-txt">Guide me</span></button>
         <button id="wf-stop" type="button" hidden><span class="btn-ico" aria-hidden="true">✋</span><span class="btn-txt">Stop guiding</span></button>
+        <button id="guide-btn" type="button" aria-pressed="true"><span class="btn-ico" aria-hidden="true">🔔</span><span class="btn-txt">Guiding sound on</span></button>
       </div>
+      <p class="wf-note">While you are guided, a tone plays about once a second from 10 feet ahead along your route. It pauses while you walk backwards.</p>
       <!-- Visual only, on purpose: #status is the single spoken channel. Two polite
            live regions updating together interleave in screen readers. -->
       <p id="wf-summary" class="wf-summary"></p>

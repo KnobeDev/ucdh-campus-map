@@ -98,6 +98,7 @@ Remove. A refresh resumes the session; the session survives a silent guide for
 | **Voice on/off** | Amy, the Piper neural voice, reads buildings and announcements aloud (on by default; a screen-reader user who already hears the live region turns it off once and it stays off) |
 | **Captions on/off** | show or hide the caption line at the bottom of the screen: what the voice is saying, or each announcement when the voice is off (on by default) |
 | `G` / **Guide me** button | start (or stop) guidance to the chosen destination |
+| **Guiding sound on/off** | while you are guided, a short tone about once a second from 10 feet ahead along the route, placed by the way you face (in VR, your head), so you can turn toward it and follow. It pauses while you walk backwards and says so once ("Guiding sound paused while you walk backwards."), then once when it is back. Spoken messages are never held. On at the start of every visit; the choice is not stored |
 | `V` / **Overhead view** button | switch to the overhead orbit camera and back |
 | Overhead: `W` `A` `S` `D` | move the view north, west, south, east (whichever way the camera faces) |
 | Overhead: `↑` `↓`, `←` `→` (also `PgUp` `PgDn`, `Q` `E`) | tilt, turn |
@@ -122,7 +123,7 @@ take over from the panel and the keys:
 | One controller alone | its stick walks forward and back and turns sideways |
 | Point at the ground, pull the trigger (or pinch) | hop there (a ring shows where). Never into a building or a fenced site, never through a wall; aimed at a Medical Center door, through it |
 | `B` or `Y` | show or hide the menu; a trigger or pinch pointing anywhere but the ground shows it too |
-| Point at a menu row, pull the trigger | choose it: the rows are the panel's own buttons (Overhead view, Use elevator, Nearest elevator, Stop guiding, What's ahead, Sonar, Voice, Dark mode), plus Turning, Hear the controls, Exit VR and Close menu. The voice reads the row a ray lands on and what a choice did |
+| Point at a menu row, pull the trigger | choose it: the rows are the panel's own buttons (Overhead view, Use elevator, Nearest elevator, Stop guiding, What's ahead, Sonar, Voice, Guiding sound, Dark mode), plus Turning, Hear the controls, Exit VR and Close menu. The voice reads the row a ray lands on and what a choice did |
 | At an elevator or stairs | the menu's **Use** row opens the floor picker, whose floors become the menu's rows (**Stay on this floor** cancels) |
 
 Stepping about the room moves you on the map too, and walls and fences hold you back as the
@@ -206,6 +207,7 @@ are straight lines until corridors are traced in the 2D editor.
 | `caution.js` | the hazard stripe texture/material and the yellow caution sprite |
 | `speech.js` / `sonar.js` / `picking.js` | voice, sonar, identify-what's-ahead (`spatial-core.js` is the tested maths) |
 | `session.js` / `peers.js` | tours and events: lobby, sync loop, group panel, peer avatars |
+| `guide-core.js` / `guide-sound.js` | the guiding sound: where it plays, how often, and the walking-backwards hold (pure; node-tested) / the tone and its switch |
 | `route-core.js` | pedestrian router over the OSM network (pure; node-tested) |
 | `wayfind.js` | guided route: ribbon, legs, re-routing, arrival, indoor continuation |
 | `vr.js` / `vr-controls.js` | the VR view: the Enter VR button, the session, the camera rigs (at the walker's feet; a flying one overhead), the controllers and the menu inside the headset (`vr-math.js` is the tested maths: sticks, turns, the walk a stick asks for, the hop's check, the flight, the menu's layout) |

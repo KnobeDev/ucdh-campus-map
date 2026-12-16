@@ -530,7 +530,7 @@ test("the VR view", { skip, timeout: 900_000 }, async (t) => {
     assert.strictEqual(m.open, true, "B opened it");
     assert.ok((await saidSince(page, mark)).some((s) => /^Menu open/.test(s)), "and says so");
     assert.deepStrictEqual(m.rows.map((r) => r.label), [
-      "Overhead view", "What's ahead", "Sonar", "Voice", "Dark mode",
+      "Overhead view", "What's ahead", "Sonar", "Voice", "Guiding sound", "Dark mode",
       "Turning", "Hear the controls", "Exit VR", "Close menu",
     ]);
     assert.strictEqual(m.rows.find((r) => r.label === "Voice").state, "On", "the switch shows its state");

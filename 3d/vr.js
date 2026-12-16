@@ -34,6 +34,7 @@ const MENU_ITEMS = (overheadNow) => [
   { button: "identify-btn" },
   { button: "sonar-btn" },
   { button: "voice-btn", label: "Voice" },
+  { button: "guide-btn", label: "Guiding sound" },
   { button: "theme-btn", state: "" },
 ];
 const HELP = "The left stick walks where you look; hold a grip to run. The right stick turns. "
