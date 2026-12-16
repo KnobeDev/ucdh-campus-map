@@ -6,11 +6,12 @@ import { createOverheadCamera } from "./overhead.js?v=10";
 import { OPEN_PITCH, gaugeReadout, compassName, degreesWord } from "./overhead-core.js?v=4";
 import { createGauges } from "./gauges.js?v=3";
 import { initialTheme, saveTheme } from "./theme.js?v=6";
-import { buildHospital } from "./hospital.js?v=22";
-import { createPlayer } from "./player.js?v=26";
+import { buildHospital } from "./hospital.js?v=23";
+import { createPlayer } from "./player.js?v=27";
 import { createFloorPicker } from "./elevator-ui.js?v=9";
 import { buildRouteGraph, snapToGraph } from "./route-core.js?v=2";
-import { createWayfinder } from "./wayfind.js?v=6";
+import { createWayfinder } from "./wayfind.js?v=7";
+import { roomDestinations, liftChoices, liftHint } from "./wayfind-core.js?v=2";
 import { buildConstruction, buildPointLayers, buildPlaceMarkers } from "./layers.js?v=13";
 import { zoneListText } from "./caution-core.js?v=1";
 import { createSpeech } from "./speech.js?v=8";
@@ -19,7 +20,7 @@ import { createCaptions } from "./captions.js?v=1";
 import { createSonar } from "./sonar.js?v=8";
 import { createPicking, enuToLonLat, mapsUrl } from "./picking.js?v=11";
 import { createSession } from "./session.js?v=4";
-import { createMinimap } from "./minimap.js?v=9";
+import { createMinimap } from "./minimap.js?v=10";
 import { loadAppConfig } from "./app-config.js?v=1";
 import { checkFun } from "./entitlement.js?v=1";
 import { initialPanelOpen, prefs } from "./minimap-core.js?v=1";
@@ -162,8 +163,8 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
       const preferred = wayfinder && wayfinder.preferredFloor();
       picker.open({
         title: cell.node.label || "Elevator",
-        hint: preferred && preferred !== cell.floor ? `Your route continues on ${floorName(preferred)}.` : "Choose a floor.",
-        floors: ids.map((id) => ({ id, name: floorName(id), current: id === cell.floor, preferred: id === preferred })),
+        hint: liftHint(ids, cell.floor, preferred, floorName),
+        floors: liftChoices(ids, cell.floor, preferred).map((c) => ({ ...c, name: floorName(c.id) })),
       });
     } else {
       const { up, down } = hospital.stairNeighbours(cell.floor);
@@ -354,13 +355,10 @@ function wireWayfinding(data, hospital, player, wayfinder, graph, canvas, walker
     gD.append(opt(id, `${d.name} — ${d.b.label || d.b.name}`));
   }
   const gR = group("Medical Center — by floor");
-  for (const f of hospital.floors) {
-    for (const n of f.nodes.filter((n) => n.kind === "room").sort((a, c) => (a.roomN ?? 999) - (c.roomN ?? 999))) {
-      const id = `r:${f.id}:${n.id}`;
-      const name = n.roomN != null ? `${n.roomN} · ${n.label}` : n.label;
-      targets.set(id, { kind: "room", name, floor: f.id, floorName: floorName(f.id), node: n, x: n.x, z: n.z });
-      gR.append(opt(id, `${floorName(f.id)} — ${name}`));
-    }
+  // Every room on every floor (wayfind-core roomDestinations; tools/test/floors-wayfinding.test.js).
+  for (const { id, ...t } of roomDestinations(hospital.floors, floorName)) {
+    targets.set(id, t);
+    gR.append(opt(id, `${t.floorName} — ${t.name}`));
   }
   const gT = group("Shuttle & bus stops");
   for (const st of data.points.shuttle) {

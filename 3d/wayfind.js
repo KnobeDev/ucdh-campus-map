@@ -8,7 +8,7 @@ import * as THREE from "./lib/three.module.js";
 import { ribbonGeometry } from "./ground.js?v=8";
 import { route, describeLegs } from "./route-core.js?v=2";
 import { labelSprite } from "./labels.js?v=6";
-import { legFor, arrived, milestoneDue, settleLeg, walkMinutes } from "./wayfind-core.js?v=1";
+import { legFor, arrived, milestoneDue, settleLeg, walkMinutes } from "./wayfind-core.js?v=2";
 
 const REROUTE_EVERY = 0.7; // seconds
 const RIBBON_W = 1.2;
@@ -162,7 +162,8 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
       return;
     }
     const targetName = dest.kind === "room" ? dest.floorName : "Level 1";
-    const elev = hospital.elevatorOn(player.state.floor, null, h.x, h.z);
+    // A lift that goes to the floor the route continues on, so the picker offers it.
+    const elev = hospital.elevatorToward(player.state.floor, dest.kind === "room" ? dest.floor : "1", h.x, h.z);
     const w = walk(elev);
     const d = w.length;
     present({

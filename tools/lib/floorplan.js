@@ -339,10 +339,18 @@ function registerHospital(floorsPx, footprints, floorH, entrances = []) {
     let k = 0;
     for (const n of f.nodes) if (n.kind === "elevator" && cores[k]) { n.x = cores[k].x; n.z = cores[k].z; k++; }
     if (f.stairs && cores[k]) { f.stairs.x = cores[k].x; f.stairs.z = cores[k].z; }
+    // A room the plan put in a lift core or in the outline's wall stands beside it instead.
+    for (const m of f.interior.moved || []) {
+      const node = f.nodes.find((x) => x.id === m.id);
+      node.x = m.x;
+      node.z = m.z;
+      node.placement = "moved";
+    }
     const r = report.find((x) => x.id === f.id);
     r.links = f.links.length;
     r.corridorCells = f.interior.corridorCells;
     r.unreachable = f.interior.unreachable;
+    r.moved = (f.interior.moved || []).map((m) => m.id);
   }
   return {
     code: "T",

@@ -14,7 +14,7 @@
 // you are standing at one.
 import * as THREE from "./lib/three.module.js";
 import { footprintAt } from "./buildings.js?v=13";
-import { DOOR_RADIUS_OUT, DOOR_RADIUS_IN, CELL_RADIUS } from "./hospital.js?v=22";
+import { DOOR_RADIUS_OUT, DOOR_RADIUS_IN, CELL_RADIUS } from "./hospital.js?v=23";
 import { EYE } from "./world.js?v=8";
 import { clampStick, walkFromStick } from "./joystick-core.js?v=1";
 import { segmentClear, headYaw } from "./vr-math.js?v=1";

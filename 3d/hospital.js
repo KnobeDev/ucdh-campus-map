@@ -27,7 +27,8 @@ import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
 import { flatPatch, extrudedRing } from "./geometry.js?v=7";
 import { pointInPolygon } from "./buildings.js?v=13";
 import { labelSprite } from "./labels.js?v=6";
-import { WALL_T, wallSegments, walkable, routeIndoor, cellOf, cellCenter, inGrid, idx, CORRIDOR } from "./interior-core.js?v=2";
+import { WALL_T, wallSegments, walkable, routeIndoor, exitSpot } from "./interior-core.js?v=3";
+import { liftToward, liftReaches } from "./wayfind-core.js?v=2";
 import { landingSpot, DOOR_STEP } from "./door-core.js?v=1";
 import { pattern, padTexture, DAY_EMISSIVE } from "./designed.js?v=6";
 
@@ -351,34 +352,16 @@ export function buildHospital(world, hospital) {
      */
     route(id, from, to) {
       const f = byId.get(id);
-      const r = f.interior ? routeIndoor(f.interior, from, to) : null;
+      const r = f.interior ? routeIndoor(f.interior, from, to, { rings: shapes.get(id) }) : null;
       return r || { pts: [[from.x, from.z], [to.x, to.z]], length: Math.hypot(to.x - from.x, to.z - from.z) };
     },
     /**
-     * Where to stand after stepping out of an elevator or stairwell at (x, z):
-     * the nearest corridor cell centre that is not the core's own cell, so the
-     * walker lands in the corridor, not in the box and not in a room across a wall.
+     * Where to stand after stepping out of an elevator or stairwell at (x, z): the nearest
+     * corridor cell centre that is not the core's own cell (interior-core exitSpot).
      */
     exitSpot(id, x, z) {
       const f = byId.get(id);
-      const it = f.interior;
-      if (!it) return { x, z };
-      const { frame, cells } = it;
-      const { i: ci, j: cj } = cellOf(frame, x, z);
-      let best = null;
-      for (let r = 1; r <= 2 && !best; r++) {
-        for (let j = cj - r; j <= cj + r; j++) {
-          for (let i = ci - r; i <= ci + r; i++) {
-            if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || !inGrid(frame, i, j)) continue;
-            if (cells[idx(frame, i, j)] !== CORRIDOR) continue;
-            const [px, pz] = cellCenter(frame, i, j);
-            if (!walkable(it, shapes.get(id), px, pz)) continue;
-            const d = Math.hypot(px - x, pz - z);
-            if (!best || d < best.d) best = { x: px, z: pz, d };
-          }
-        }
-      }
-      return best || { x, z };
+      return (f.interior && exitSpot(f.interior, shapes.get(id), x, z)) || { x, z };
     },
     /** The NEAREST entrance within r — two doors can sit within one radius of each other. */
     entranceNear(x, z, r = DOOR_RADIUS_IN) {
@@ -414,9 +397,17 @@ export function buildHospital(world, hospital) {
       cands.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
       return cands[0] || f.nodes.find((n) => n.kind === "elevator") || { x: f.center[0], z: f.center[1] };
     },
+    /**
+     * The lift to walk to on floor `id` when the route continues on `wantFloor`: the nearest
+     * whose bank goes there (wayfind-core liftToward), so the picker can offer that floor.
+     */
+    elevatorToward(id, wantFloor, x, z) {
+      const f = byId.get(id);
+      return liftToward(f.nodes.filter((n) => n.kind === "elevator"), hospital.banks, wantFloor, x, z)
+        || { x: f.center[0], z: f.center[1] };
+    },
     reachableBy(elevatorId) {
-      const bank = hospital.banks[elevatorId];
-      return bank ? bank.reaches.filter((id) => byId.has(id)) : order;
+      return liftReaches(hospital.banks, elevatorId, order);
     },
     stairNeighbours(id) {
       const i = order.indexOf(id);

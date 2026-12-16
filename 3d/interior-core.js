@@ -21,6 +21,20 @@ export const WALL_U = 1; // bit: wall on the cell's +u edge
 export const WALL_V = 2; // bit: wall on the cell's +v edge
 export const WALL_T = 0.35; // wall thickness, metres (drawn and collided)
 export const WALL_MARGIN = 0.45; // metres a walker keeps from a wall's centre line
+// Two more bits per cell, for routing only (no wall is drawn for them): the straight step from
+// this cell's centre to its +u / +v neighbour's is not one a walker can take, because the
+// floor's outline cuts it or runs within STEP_CLEAR of it. The grid is aligned with one tower
+// and the others stand at their own angles, so two cells whose centres are both on the floor
+// can have a corner of the outline between them. The data generator sets these bits
+// (tools/lib/interior.js); routes honour them, so no line is drawn through the outline.
+export const BLOCK_U = 4;
+export const BLOCK_V = 8;
+export const STEP_CLEAR = 0.6; // metres a route line keeps from a wall: WALL_MARGIN and room to walk
+const LINE_STEP = 0.25; // metres between the points checked along a line: thinner than any wall's margin band
+const LOOSE_R = 1.2; // metres round a route's own end (the walker, a room's spot) where the line may run closer to a wall
+const LOOSE_STEP = 0.05; // there the line is checked this finely, and only has to stay off the wall itself
+const LOOSE_CLEAR = 0.05;
+const SOLID_R = 2.2; // metres round an end that IS a lift or stair core where the line may enter its cell
 
 /** Point in ring (ray casting), ring = [[x, z], ...]. */
 export function inRing(ring, x, z) {
@@ -128,6 +142,17 @@ export function wallBetween(interior, i, j, di, dj) {
   return inGrid(frame, i, j - 1) ? (walls[idx(frame, i, j - 1)] & WALL_V) !== 0 : false;
 }
 
+/** May a route NOT step from cell (i, j) to its neighbour in direction (di, dj)? A wall, or a step the outline cuts. */
+export function stepBlocked(interior, i, j, di, dj) {
+  const { frame, walls } = interior;
+  const u = WALL_U | BLOCK_U;
+  const v = WALL_V | BLOCK_V;
+  if (di === 1) return (walls[idx(frame, i, j)] & u) !== 0;
+  if (di === -1) return inGrid(frame, i - 1, j) ? (walls[idx(frame, i - 1, j)] & u) !== 0 : false;
+  if (dj === 1) return (walls[idx(frame, i, j)] & v) !== 0;
+  return inGrid(frame, i, j - 1) ? (walls[idx(frame, i, j - 1)] & v) !== 0 : false;
+}
+
 // --- walls as world segments ---------------------------------------------------------
 
 /**
@@ -212,7 +237,194 @@ export function walkable(interior, rings, x, z, margin = WALL_MARGIN) {
   return true;
 }
 
+// --- a line a walker can follow ------------------------------------------------------
+
+// Per interior: which perimeter walls pass near each cell, and which cells an outline passes
+// near (only there does a point have to be tested against the rings themselves).
+const clearances = new WeakMap();
+function clearanceOf(interior, rings) {
+  const had = clearances.get(interior);
+  if (had && had.rings === rings) return had;
+  const { frame } = interior;
+  const per = new Array(frame.cols * frame.rows);
+  const edge = new Uint8Array(frame.cols * frame.rows);
+  // Every half metre along a segment, its cell and the eight round it: any point within
+  // STEP_CLEAR of the segment is then in a marked cell.
+  const mark = (x1, z1, x2, z2, fn) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 0.5));
+    let last = -1;
+    for (let s = 0; s <= steps; s++) {
+      const { i, j } = cellOf(frame, x1 + ((x2 - x1) * s) / steps, z1 + ((z2 - z1) * s) / steps);
+      const at = j * frame.cols + i;
+      if (at === last) continue;
+      last = at;
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) if (inGrid(frame, i + di, j + dj)) fn(idx(frame, i + di, j + dj));
+      }
+    }
+  };
+  for (const seg of interior.perimeter) {
+    mark(seg[0], seg[1], seg[2], seg[3], (id) => {
+      const list = per[id] || (per[id] = []);
+      if (list[list.length - 1] !== seg) list.push(seg);
+    });
+  }
+  for (const ring of rings) {
+    for (let k = 0; k < ring.length; k++) {
+      const [ax, az] = ring[k];
+      const [bx, bz] = ring[(k + 1) % ring.length];
+      mark(ax, az, bx, bz, (id) => { edge[id] = 1; });
+    }
+  }
+  const made = { rings, per, edge };
+  clearances.set(interior, made);
+  return made;
+}
+
+/** On the floor, out of every core (unless solidOk), and at least `need` metres from every wall. */
+function pointClear(interior, cl, x, z, need, solidOk) {
+  const { frame, cells } = interior;
+  const { i, j } = cellOf(frame, x, z);
+  if (!inGrid(frame, i, j)) return false;
+  const id = idx(frame, i, j);
+  if (cl.edge[id]) {
+    if (!cl.rings.some((r) => inRing(r, x, z))) return false;
+  } else if (cells[id] === OUTSIDE) return false;
+  if (cells[id] === SOLID && !solidOk) return false;
+  if (nearestGridWall(interior, x, z) < need) return false;
+  const segs = cl.per[id];
+  if (segs) {
+    for (const [x1, z1, x2, z2] of segs) if (distToSeg(x, z, x1, z1, x2, z2) < need) return false;
+  }
+  return true;
+}
+
+/**
+ * Can a walker follow the straight line from (ax, az) to (bx, bz)? Every point of it on the
+ * floor's shapes, outside every lift and stair core, and `margin` metres clear of every wall,
+ * which is more than the walker's own collision asks (WALL_MARGIN), so the line can be
+ * walked, not just drawn. `rings` are the floor's shapes (footprints, then connectors), and
+ * must be the same array from call to call for the same interior (what is near each cell is
+ * worked out once for it).
+ *
+ * looseA / looseB: that end is a place the route is given, not one it chose (where the walker
+ * stands, a room's spot, a lift): within LOOSE_R of it the line only has to stay off the walls
+ * themselves, and an end that is a lift or stair core may be entered.
+ */
+export function lineClear(interior, rings, ax, az, bx, bz, { margin = STEP_CLEAR, looseA = false, looseB = false } = {}) {
+  const cl = clearanceOf(interior, rings);
+  const { frame, cells } = interior;
+  const solidAt = (x, z) => { const c = cellOf(frame, x, z); return inGrid(frame, c.i, c.j) && cells[idx(frame, c.i, c.j)] === SOLID; };
+  const solidA = looseA && solidAt(ax, az);
+  const solidB = looseB && solidAt(bx, bz);
+  const len = Math.hypot(bx - ax, bz - az);
+  for (let t = 0; ;) {
+    const loose = (looseA && t < LOOSE_R) || (looseB && len - t < LOOSE_R);
+    const solidOk = (solidA && t < SOLID_R) || (solidB && len - t < SOLID_R);
+    const k = len ? t / len : 0;
+    if (!pointClear(interior, cl, ax + (bx - ax) * k, az + (bz - az) * k, loose ? LOOSE_CLEAR : margin, solidOk)) return false;
+    if (t >= len) return true;
+    t = Math.min(len, t + (loose ? LOOSE_STEP : LINE_STEP));
+  }
+}
+
+/**
+ * Where to stand after stepping out of an elevator or stairwell at (x, z): the nearest
+ * corridor cell centre that is not the core's own cell and that the walker can stand on, so
+ * the walker lands in the corridor, not in the box and not in a room across a wall.
+ * @returns {{x: number, z: number} | null}  null when no corridor is within two cells
+ */
+export function exitSpot(interior, rings, x, z) {
+  const { frame, cells } = interior;
+  const { i: ci, j: cj } = cellOf(frame, x, z);
+  let best = null;
+  for (let r = 1; r <= 2 && !best; r++) {
+    for (let j = cj - r; j <= cj + r; j++) {
+      for (let i = ci - r; i <= ci + r; i++) {
+        if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || !inGrid(frame, i, j)) continue;
+        if (cells[idx(frame, i, j)] !== CORRIDOR) continue;
+        const [px, pz] = cellCenter(frame, i, j);
+        if (!walkable(interior, rings, px, pz)) continue;
+        const d = Math.hypot(px - x, pz - z);
+        if (!best || d < best.d) best = { x: px, z: pz, d };
+      }
+    }
+  }
+  return best ? { x: best.x, z: best.z } : null;
+}
+
 // --- routing -----------------------------------------------------------------
+
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+// Per interior: the cells of the floor's one connected piece, as routes can step (stepBlocked).
+// A cell the outline pinches off from its neighbours is still floor, but no route can leave
+// it, so a route never joins the grid there.
+const mains = new WeakMap();
+function mainCells(interior) {
+  const had = mains.get(interior);
+  if (had) return had;
+  const { frame, cells } = interior;
+  const n = frame.cols * frame.rows;
+  const piece = new Int32Array(n).fill(-1);
+  let best = -1;
+  let bestSize = 0;
+  for (let s = 0, pieces = 0; s < n; s++) {
+    if (piece[s] >= 0 || cells[s] === OUTSIDE || cells[s] === SOLID) continue;
+    let size = 0;
+    const stack = [s];
+    piece[s] = pieces;
+    while (stack.length) {
+      const id = stack.pop();
+      size++;
+      const i = id % frame.cols;
+      const j = (id - i) / frame.cols;
+      for (const [di, dj] of DIRS) {
+        if (!inGrid(frame, i + di, j + dj)) continue;
+        const nid = idx(frame, i + di, j + dj);
+        if (piece[nid] >= 0 || cells[nid] === OUTSIDE || cells[nid] === SOLID || stepBlocked(interior, i, j, di, dj)) continue;
+        piece[nid] = pieces;
+        stack.push(nid);
+      }
+    }
+    if (size > bestSize) { bestSize = size; best = pieces; }
+    pieces++;
+  }
+  const main = new Uint8Array(n);
+  for (let id = 0; id < n; id++) if (piece[id] === best && best >= 0) main[id] = 1;
+  mains.set(interior, main);
+  return main;
+}
+
+/** The cells within two of a point's own that a route may join the grid at, nearest centre first. */
+function joinCandidates(interior, p) {
+  const { frame } = interior;
+  const main = mainCells(interior);
+  const c0 = cellOf(frame, p.x, p.z);
+  const cands = [];
+  for (let dj = -2; dj <= 2; dj++) {
+    for (let di = -2; di <= 2; di++) {
+      const i = c0.i + di;
+      const j = c0.j + dj;
+      if (!inGrid(frame, i, j) || !main[idx(frame, i, j)]) continue;
+      const [cx, cz] = cellCenter(frame, i, j);
+      cands.push({ i, j, cx, cz, d: Math.hypot(cx - p.x, cz - p.z) });
+    }
+  }
+  return cands.sort((a, b) => a.d - b.d);
+}
+
+/**
+ * The cell a route joins the grid at for an end point: the nearest cell (its own, or one
+ * within two cells) of the floor's connected piece. With the floor's shapes, also one whose
+ * centre the walker can stand at AND reach from the point in a straight line, so the first
+ * and last steps of a route never go through a wall either.
+ */
+function anchorCell(interior, rings, p) {
+  const cands = joinCandidates(interior, p);
+  const clear = rings && cands.find((c) => lineClear(interior, rings, c.cx, c.cz, p.x, p.z, { looseB: true }));
+  return clear || cands[0] || insideCellNear(interior, p.x, p.z);
+}
 
 /** Nearest inside cell to a world point (its own cell, else a neighbour). */
 export function insideCellNear(interior, x, z) {
@@ -235,16 +447,18 @@ export function insideCellNear(interior, x, z) {
   return best;
 }
 
-const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-
 /**
- * Shortest walk along the grid between two world points, honouring walls.
+ * Shortest walk along the grid between two world points, honouring walls and the steps the
+ * outline cuts (stepBlocked).
+ * @param {object} [opts]
+ * @param {Array}  [opts.rings]  the floor's shapes (footprints, then connectors). With them the
+ *   two ends join the grid where a walker can really go (anchorCell); without, at the nearest cell.
  * @returns {{pts: Array<[number, number]>, length: number} | null}
  */
-export function routeIndoor(interior, from, to) {
+export function routeIndoor(interior, from, to, { rings = null } = {}) {
   const { frame, cells } = interior;
-  const a = insideCellNear(interior, from.x, from.z);
-  const b = insideCellNear(interior, to.x, to.z);
+  const a = anchorCell(interior, rings, from);
+  const b = anchorCell(interior, rings, to);
   if (!a || !b) return null;
   const n = frame.cols * frame.rows;
   const start = idx(frame, a.i, a.j);
@@ -295,7 +509,7 @@ export function routeIndoor(interior, from, to) {
       const nj = j + dj;
       if (!inGrid(frame, ni, nj)) continue;
       const nid = idx(frame, ni, nj);
-      if (cells[nid] === OUTSIDE || cells[nid] === SOLID || wallBetween(interior, i, j, di, dj)) continue;
+      if (cells[nid] === OUTSIDE || cells[nid] === SOLID || stepBlocked(interior, i, j, di, dj)) continue;
       const nd = d + 1;
       if (nd < dist[nid]) {
         dist[nid] = nd;
@@ -314,11 +528,16 @@ export function routeIndoor(interior, from, to) {
   // adjacent with no wall between them, so their union is a convex rectangle
   // and the straight step from an endpoint inside one to the centre of the
   // other stays clear of every wall.
-  if (chain.length >= 2) {
+  if (chain.length >= 2 && rings) {
+    // With the floor's shapes the claim is checked, not assumed: the outline is not on the grid.
+    if (lineClear(interior, rings, centres[1][0], centres[1][1], from.x, from.z, { looseB: true })) centres = centres.slice(1);
+    const e = centres[centres.length - 2];
+    if (e && lineClear(interior, rings, e[0], e[1], to.x, to.z, { looseB: true })) centres = centres.slice(0, -1);
+  } else if (chain.length >= 2) {
     const c0 = cellOf(frame, from.x, from.z);
     const cn = cellOf(frame, to.x, to.z);
-    if (c0.i === a.i && c0.j === a.j) centres = centres.slice(1);
-    if (cn.i === b.i && cn.j === b.j) centres = centres.slice(0, -1);
+    if (c0.i === a.i && c0.j === a.j && !stepBlocked(interior, a.i, a.j, (chain[1] % frame.cols) - a.i, Math.floor(chain[1] / frame.cols) - a.j)) centres = centres.slice(1);
+    if (centres.length >= 2 && cn.i === b.i && cn.j === b.j) centres = centres.slice(0, -1);
   }
   const pts = simplify([[from.x, from.z], ...centres, [to.x, to.z]]);
   let length = 0;

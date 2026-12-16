@@ -385,11 +385,60 @@ function planFloor(floor) {
     }
   }
   const isLink = (id) => zone[id] < 0 && cells[id] !== core.OUTSIDE;
-  const canStep = (a, b) => cells[b] !== core.OUTSIDE && cells[b] !== core.SOLID && (zone[a] === zone[b] || isLink(a) || isLink(b));
+  // The outline is not on the grid: the towers stand at their own angles, so a corner of it
+  // can lie between two cells whose centres are both on the floor. A cell is `open` when a
+  // walker can stand at its centre, STEP_CLEAR from the outline; a step is cut when the
+  // straight line between two centres leaves the floor or comes that near the outline.
+  // Corridors, rooms' doors and the browser's routes all keep to steps that are not cut.
+  const perimeter = perimeterWalls(floor.rings, floor.links, floor.entrances || []);
+  const probe = { frame, cells, walls: new Uint8Array(n), perimeter };
+  const open = new Uint8Array(n);
+  const cutU = new Uint8Array(n); // the step to the +u neighbour
+  const cutV = new Uint8Array(n); // the step to the +v neighbour
+  const centre = (id) => core.cellCenter(frame, id % frame.cols, Math.floor(id / frame.cols));
+  for (let id = 0; id < n; id++) {
+    if (cells[id] === core.OUTSIDE) continue;
+    const [x, z] = centre(id);
+    open[id] = core.lineClear(probe, rings, x, z, x, z) ? 1 : 0;
+  }
+  const cut = (a, b) => !(open[a] && open[b] && core.lineClear(probe, rings, ...centre(a), ...centre(b)));
+  for (let j = 0; j < frame.rows; j++) {
+    for (let i = 0; i < frame.cols; i++) {
+      const id = j * frame.cols + i;
+      if (cells[id] === core.OUTSIDE) continue;
+      if (i + 1 < frame.cols && cells[id + 1] !== core.OUTSIDE && cut(id, id + 1)) cutU[id] = 1;
+      if (j + 1 < frame.rows && cells[id + frame.cols] !== core.OUTSIDE && cut(id, id + frame.cols)) cutV[id] = 1;
+    }
+  }
+  const stepOpen = (a, b) => {
+    if (b === a + 1) return !cutU[a];
+    if (b === a - 1) return !cutU[b];
+    if (b === a + frame.cols) return !cutV[a];
+    if (b === a - frame.cols) return !cutV[b];
+    return true; // a diagonal (room assignment only): its two straight steps are asked separately
+  };
+  const canStep = (a, b) => cells[b] !== core.OUTSIDE && cells[b] !== core.SOLID && (zone[a] === zone[b] || isLink(a) || isLink(b)) && stepOpen(a, b);
   const grid = { frame, zone, canStep };
-  // A node's cell — or, for a node hugging the wall whose cell centre falls
-  // outside the ring, the nearest inside cell (the browser looks up the same way).
+  // A node's cell: the nearest cell a walker can stand in the middle of (its own, or one
+  // within two cells) — for a node hugging the wall, never a cell the outline pinches off.
   const cellAt = (p) => {
+    const c0 = core.cellOf(frame, p.x, p.z);
+    const own = core.inGrid(frame, c0.i, c0.j) ? c0.j * frame.cols + c0.i : -1;
+    if (own >= 0 && open[own] && cells[own] !== core.SOLID) return own;
+    let best = null;
+    for (let dj = -2; dj <= 2; dj++) {
+      for (let di = -2; di <= 2; di++) {
+        const i = c0.i + di;
+        const j = c0.j + dj;
+        if (!core.inGrid(frame, i, j)) continue;
+        const id = j * frame.cols + i;
+        if (!open[id] || cells[id] === core.SOLID) continue;
+        const [x, z] = core.cellCenter(frame, i, j);
+        const d = Math.hypot(x - p.x, z - p.z);
+        if (!best || d < best.d) best = { id, d };
+      }
+    }
+    if (best) return best.id;
     const c = core.insideCellNear({ frame, cells }, p.x, p.z);
     return c ? c.j * frame.cols + c.i : -1;
   };
@@ -410,7 +459,19 @@ function planFloor(floor) {
   const coreCells = [...elevators, ...(floor.stairs ? [floor.stairs] : [])].map(cellAt).filter((c) => c >= 0);
   for (const c of coreCells) cells[c] = core.SOLID;
   const sides = (c) => { const i = c % frame.cols; const j = (c - i) / frame.cols; return [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].filter(([a, b]) => core.inGrid(frame, a, b)).map(([a, b]) => b * frame.cols + a).filter((id) => cells[id] !== core.OUTSIDE && cells[id] !== core.SOLID); };
-  const rooms = floor.nodes.filter((nd) => nd.kind === "room");
+  // A room whose spot from the printed plan lands in a lift or stair core, or in the outline's
+  // wall, is moved to the middle of its own cell beside it: a walker has to be able to stand
+  // on the spot the route ends at. (The plan is oblique and not to scale; the spots are
+  // approximate by construction. Each move is reported.)
+  const moved = [];
+  const rooms = floor.nodes.filter((nd) => nd.kind === "room").map((r) => {
+    if (core.lineClear(probe, rings, r.x, r.z, r.x, r.z, { margin: NODE_CLEARANCE })) return r;
+    const c = cellAt(r);
+    if (c < 0) return r;
+    const [x, z] = centre(c);
+    moved.push({ id: r.id, x: round(x), z: round(z), from: { x: r.x, z: r.z } });
+    return { ...r, x: round(x), z: round(z) };
+  });
   const roomCells = rooms.map(cellAt);
   const nodeCost = (id) => (roomCells.includes(id) ? NODE_CELL_COST : 1);
   const claim = (path, skipLast) => {
@@ -431,7 +492,25 @@ function planFloor(floor) {
       if (!path) { unreachable.push(h.id || (h.link ? "link" : "stairs")); continue; }
       claim(path, false);
     }
-    if (h.link) for (let id = 0; id < n; id++) if (zone[id] === -(floor.links.indexOf(h.link) + 1)) reached[id] = 1;
+    // The rest of the connector is reached with it: every cell of the band that can be
+    // stepped to from here. (A corner cell the band's own edge cuts off is not: a corridor
+    // joined to it would lead nowhere.)
+    if (h.link) {
+      const z = -(floor.links.indexOf(h.link) + 1);
+      const stack = [c];
+      while (stack.length) {
+        const id = stack.pop();
+        const i = id % frame.cols;
+        const j = (id - i) / frame.cols;
+        for (const [di, dj] of DIRS) {
+          if (!core.inGrid(frame, i + di, j + dj)) continue;
+          const nid = (j + dj) * frame.cols + i + di;
+          if (zone[nid] !== z || reached[nid] || !canStep(id, nid)) continue;
+          reached[nid] = 1;
+          stack.push(nid);
+        }
+      }
+    }
   }
   // A spur to each room's doorstep; the node's own cell stays room.
   rooms.map((r, k) => ({ r, k })).sort((a, b) => dMain(a.r) - dMain(b.r)).forEach(({ r, k }) => {
@@ -474,6 +553,7 @@ function planFloor(floor) {
           const nid = nj * frame.cols + ni;
           if (cells[nid] !== core.CORRIDOR && cells[nid] !== core.OPEN) continue;
           if (zone[nid] !== zone[id] && !isLink(nid)) continue;
+          if (!stepOpen(id, nid)) continue; // a door must be a step a walker can take
           const [cx, cz] = core.cellCenter(frame, i, j);
           const d = Math.hypot(cx - r.x, cz - r.z) + (cells[nid] === core.OPEN ? 1 : 0);
           if (!best || d < best.d) best = { d, i, j, di, dj };
@@ -490,7 +570,7 @@ function planFloor(floor) {
   // Walls on cell edges. A node that happens to sit on a cell edge must not end
   // up inside a wall: any edge within clearance of a node stays open.
   const walls = new Uint8Array(n);
-  const points = [...floor.nodes, ...(floor.stairs ? [floor.stairs] : []), ...(floor.entrances || [])];
+  const points = [...floor.nodes.filter((nd) => nd.kind !== "room"), ...rooms, ...(floor.stairs ? [floor.stairs] : []), ...(floor.entrances || [])];
   const nearNode = (p1, p2) => points.some((p) => len(sub(closestOnSeg([p.x, p.z], p1, p2).p, [p.x, p.z])) < NODE_CLEARANCE);
   const solid = (a, b) => {
     if (cells[a] === core.OUTSIDE || cells[b] === core.OUTSIDE) return false;
@@ -507,6 +587,8 @@ function planFloor(floor) {
           && !nearNode(core.toWorld(frame, i + 1, j), core.toWorld(frame, i + 1, j + 1))) walls[id] |= core.WALL_U;
       if (j + 1 < frame.rows && solid(id, id + frame.cols) && !doorKeys.has(`${i},${j},v`)
           && !nearNode(core.toWorld(frame, i, j + 1), core.toWorld(frame, i + 1, j + 1))) walls[id] |= core.WALL_V;
+      if (cutU[id]) walls[id] |= core.BLOCK_U;
+      if (cutV[id]) walls[id] |= core.BLOCK_V;
     }
   }
 
@@ -514,8 +596,9 @@ function planFloor(floor) {
     frame,
     cells: Array.from(cells),
     walls: Array.from(walls),
-    perimeter: perimeterWalls(floor.rings, floor.links, floor.entrances || []),
+    perimeter,
     rooms: rooms.map((r) => r.id),
+    moved,
     doors,
     corridorCells: cells.reduce((s, c) => s + (c === core.CORRIDOR ? 1 : 0), 0),
     cores: coreCells.map((c) => { const i = c % frame.cols; const j = (c - i) / frame.cols; const [x, z] = core.cellCenter(frame, i, j); return { x: round(x), z: round(z) }; }),

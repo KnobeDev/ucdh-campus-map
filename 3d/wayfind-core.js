@@ -68,3 +68,64 @@ export function settleLeg(tracker, observed, stableTicks = 2) {
 
 /** Minutes for a walking distance, never less than one. */
 export const walkMinutes = (metres) => Math.max(1, Math.round(metres / 80));
+
+// --- rooms and lifts -------------------------------------------------------------
+
+/**
+ * Every Medical Center room as a destination, floor by floor in the building's order, rooms
+ * by their number on the printed plan (unnumbered ones last): what the "Guide me to" list
+ * offers under "Medical Center — by floor".
+ * @param {Array} floors  the hospital's floors ({ id, nodes })
+ * @param {(id: string) => string} floorName
+ * @returns {Array<{id, kind: "room", name, floor, floorName, node, x, z}>}
+ */
+export function roomDestinations(floors, floorName) {
+  const out = [];
+  for (const f of floors) {
+    const rooms = f.nodes.filter((n) => n.kind === "room").sort((a, c) => (a.roomN ?? 999) - (c.roomN ?? 999));
+    for (const n of rooms) {
+      const name = n.roomN != null ? `${n.roomN} · ${n.label}` : n.label;
+      out.push({ id: `r:${f.id}:${n.id}`, kind: "room", name, floor: f.id, floorName: floorName(f.id), node: n, x: n.x, z: n.z });
+    }
+  }
+  return out;
+}
+
+/** The floors a lift's bank goes to, in the building's order; a lift with no known bank is taken to reach them all. */
+export function liftReaches(banks, elevatorId, order) {
+  const bank = banks && elevatorId ? banks[elevatorId] : null;
+  return bank ? order.filter((id) => bank.reaches.includes(id)) : [...order];
+}
+
+/**
+ * The lift to walk to on this floor when the route continues on `wantFloor`: the nearest one
+ * whose bank goes there, so the picker can offer that floor. If none does, the nearest of all
+ * (the picker then says the lift does not go there). `bank` keeps to one bank: the lift you
+ * step out of is the one you rode.
+ * @param {Array} lifts  this floor's elevator nodes ({ elevatorId, x, z })
+ */
+export function liftToward(lifts, banks, wantFloor, x, z, bank = null) {
+  const near = (list) => list.reduce((best, n) => {
+    const d = Math.hypot(n.x - x, n.z - z);
+    return !best || d < best.d ? { n, d } : best;
+  }, null)?.n || null;
+  const mine = bank ? lifts.filter((n) => n.elevatorId === bank) : lifts;
+  const pool = mine.length ? mine : lifts;
+  const going = wantFloor == null ? pool : pool.filter((n) => {
+    const b = banks && n.elevatorId ? banks[n.elevatorId] : null;
+    return !b || b.reaches.includes(wantFloor);
+  });
+  return near(going.length ? going : pool);
+}
+
+/** The floor picker's choices for a lift: every floor it reaches, the one you are on, the one the route continues on. */
+export function liftChoices(reaches, current, preferred) {
+  return reaches.map((id) => ({ id, current: id === current, preferred: id !== current && id === preferred }));
+}
+
+/** The line under the picker's title. */
+export function liftHint(reaches, current, preferred, floorName) {
+  if (!preferred || preferred === current) return "Choose a floor.";
+  if (!reaches.includes(preferred)) return `This elevator does not go to ${floorName(preferred)}. Choose a floor, or stay and follow the gold line to one that does.`;
+  return `Your route continues on ${floorName(preferred)}.`;
+}
