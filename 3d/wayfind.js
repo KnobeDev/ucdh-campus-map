@@ -8,7 +8,7 @@ import * as THREE from "./lib/three.module.js";
 import { ribbonGeometry } from "./ground.js?v=8";
 import { route, describeLegs } from "./route-core.js?v=3";
 import { labelSprite } from "./labels.js?v=6";
-import { legFor, arrived, milestoneDue, settleLeg, walkMinutes } from "./wayfind-core.js?v=2";
+import { legFor, arrived, milestoneDue, settleLeg, walkMinutes, resolveDue } from "./wayfind-core.js?v=2";
 
 const REROUTE_EVERY = 0.7; // seconds
 const RIBBON_W = 1.2;
@@ -30,6 +30,8 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
   // --- scene objects -------------------------------------------------------
 
   let routePts = null; // the drawn ribbon's points, for the inset map
+  let routeFloor = null; // the floor the walker was on when it was drawn (null: outdoors)
+  let solvedAt = null; // where the walker stood at the last solve: { x, z, floor }
   function dropRibbon() {
     routePts = null;
     if (!ribbon) return;
@@ -44,6 +46,7 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
     ribbon = new THREE.Mesh(geo, ribbonMat);
     group.add(ribbon);
     routePts = pts;
+    routeFloor = player.state.floor;
   }
   function dropBeacon() {
     if (!beacon) return;
@@ -181,6 +184,10 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
     const settled = settleLeg(tracker, legFor(dest, player.state.floor), force ? 1 : 2);
     tracker = settled.tracker;
     const changed = settled.changed || force;
+    // A walker who has not moved gets the same line: no solve (the legs are still watched).
+    const h = here();
+    if (!changed && !resolveDue(solvedAt, h.x, h.z, player.state.floor)) return;
+    solvedAt = { x: h.x, z: h.z, floor: player.state.floor };
     if (settled.leg === "outdoor") outdoorLeg(changed);
     else indoorLeg(settled.leg, changed);
   }
@@ -190,6 +197,9 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
     get destination() { return dest; },
     /** The drawn route as [[x, z], ...], or null: the inset map draws it too. */
     routePoints() { return routePts; },
+    /** The floor that line was drawn for (null: outdoors). After a lift ride it is the old
+     *  floor's line until the next solve, and nothing should sound from it. */
+    routeFloor() { return routeFloor; },
     /** The floor the picker should offer first while guiding. */
     preferredFloor() {
       if (!dest) return null;
@@ -203,6 +213,7 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
     guideTo(d) {
       dest = d;
       tracker = {};
+      solvedAt = null;
       lastSpokenAt = Infinity;
       clock = 0;
       replan(true);

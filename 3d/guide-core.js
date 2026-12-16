@@ -25,6 +25,9 @@ export const JUMP_SPEED = 15; // m/s: faster is a lift, a teleport or a VR hop, 
 
 export const SAY_PAUSED = "Guiding sound paused while you walk backwards.";
 export const SAY_BACK = "Guiding sound back on.";
+/** A hold that starts within this many seconds of the last "back on" holds the sound and says
+ *  nothing, going and coming: a walker shuffling back and forth is not read a sentence a second. */
+export const REPEAT_AFTER_S = 10;
 
 const EPS = 1e-9; // sums of frame times: 0.1 + 0.1 + 0.1 must count as 0.3
 
@@ -94,21 +97,30 @@ export function guidePoint(pts, x, z, ahead = GUIDE_AHEAD_M) {
 export function createGuide() {
   const detector = createBackwardsDetector();
   let beat = BEAT_S - FIRST_BEAT_S;
+  let told = false; // this hold was announced, so its end is too
+  let sinceBack = Infinity; // seconds since "back on" was last said
   const quiet = { play: null, say: null, backwards: false };
   return {
     get backwards() { return detector.backwards; },
     step({ pts, x, z, yaw, dt, enabled = true, paused = false }) {
+      if (dt > 0) sinceBack += dt;
       if (!enabled || !pts || pts.length < 2) {
         // No route, or switched off: a hold in progress ends with it, unannounced.
         detector.reset();
+        told = false;
         beat = BEAT_S - FIRST_BEAT_S;
         return quiet;
       }
       if (paused || !(dt > 0)) return { play: null, say: null, backwards: detector.backwards };
       const { backwards, changed } = detector.step(x, z, yaw, dt);
-      if (changed === "started") { beat = 0; return { play: null, say: SAY_PAUSED, backwards }; }
+      if (changed === "started") {
+        beat = 0;
+        told = sinceBack >= REPEAT_AFTER_S - EPS;
+        return { play: null, say: told ? SAY_PAUSED : null, backwards };
+      }
       if (backwards) return { play: null, say: null, backwards };
-      const say = changed === "ended" ? SAY_BACK : null;
+      const say = changed === "ended" && told ? SAY_BACK : null;
+      if (say) { told = false; sinceBack = 0; }
       if (changed === "ended") beat = BEAT_S - FIRST_BEAT_S;
       beat += dt;
       if (beat < BEAT_S - EPS) return { play: null, say, backwards };

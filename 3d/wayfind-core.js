@@ -66,6 +66,19 @@ export function settleLeg(tracker, observed, stableTicks = 2) {
   return { tracker: t, leg: t.current, changed: false };
 }
 
+/** The route is solved again once the walker is this far from where it was last solved. */
+export const RESOLVE_AFTER_M = 1;
+
+/**
+ * Is a new solve due? Not for a walker standing where the last one was made: the answer would
+ * be the same line, and a solve costs a frame or more (in a headset, a dropped one).
+ * @param {{x: number, z: number, floor: string|null}|null} solvedAt  where the last solve was made
+ */
+export function resolveDue(solvedAt, x, z, floor) {
+  if (!solvedAt || solvedAt.floor !== floor) return true;
+  return Math.hypot(x - solvedAt.x, z - solvedAt.z) >= RESOLVE_AFTER_M;
+}
+
 /** Minutes for a walking distance, never less than one. */
 export const walkMinutes = (metres) => Math.max(1, Math.round(metres / 80));
 

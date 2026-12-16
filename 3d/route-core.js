@@ -22,6 +22,9 @@ const GRID = 40; // metres, segment index cell
 /** How far inside a building's outline a line may run before it counts as going through it:
  *  OSM draws a walk along a wall to within a metre of the wall, either side. */
 export const OBSTACLE_GRACE = 1;
+/** ... and how far a stretch pulled straight may: the walker is stopped at the outline itself,
+ *  so a new line keeps to what a shoulder brushes, however near the wall the mapped walk ran. */
+export const STRAIGHT_GRACE = 0.3;
 const ROUND_DEPTH = 3; // a walkway that clips a building by no more than this is walked round the wall
 const ROUND_OUT = 0.4; // ... this far out from it
 const OWN_DEPTH = 0.5; // metres inside a building's outline a route's end must be to be "in" it
@@ -144,7 +147,7 @@ function ringsHolding(obstacles, x, z, code = null) {
 }
 
 /** Is the straight line a-b clear of buildings (but for `own`) and of active fenced sites? */
-function lineIsClear(graph, ax, az, bx, bz, own = null) {
+function lineIsClear(graph, ax, az, bx, bz, own = null, grace = OBSTACLE_GRACE) {
   const { obstacles, zones } = graph;
   if (!obstacles && !(zones && zones.length)) return true;
   const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / PROBE));
@@ -155,7 +158,7 @@ function lineIsClear(graph, ax, az, bx, bz, own = null) {
     if (!obstacles) continue;
     for (const i of obstacles.cells.get(`${Math.floor(x / GRID)},${Math.floor(z / GRID)}`) || []) {
       if (own && own.has(i)) continue;
-      if (depthInRing(obstacles.rings[i], x, z) > OBSTACLE_GRACE) return false;
+      if (depthInRing(obstacles.rings[i], x, z) > grace) return false;
     }
   }
   return true;
@@ -454,7 +457,7 @@ function straightenLine(graph, pts, own) {
   if (line.length > 3 && off > 0.05 && off <= JOIN_WITHIN) {
     const walk = line.slice(1, -1);
     const at = pointAlong(walk, Math.min(JOIN_AHEAD * off, JOIN_MAX));
-    if (at && lineIsClear(graph, line[0][0], line[0][1], at.x, at.z, own)) {
+    if (at && lineIsClear(graph, line[0][0], line[0][1], at.x, at.z, own, STRAIGHT_GRACE)) {
       line = [line[0], [at.x, at.z], ...walk.slice(at.end ? walk.length : at.seg + 1), line[line.length - 1]];
     }
   }
@@ -474,7 +477,7 @@ function straightenLine(graph, pts, own) {
         const t = Math.max(0, Math.min(1, ((line[m][0] - ax) * dx + (line[m][1] - az) * dz) / l2));
         within = Math.hypot(ax + dx * t - line[m][0], az + dz * t - line[m][1]) <= SIDE_TOLERANCE;
       }
-      if (!within || !lineIsClear(graph, ax, az, bx, bz, own)) break;
+      if (!within || !lineIsClear(graph, ax, az, bx, bz, own, STRAIGHT_GRACE)) break;
       j = k;
     }
     out.push(line[j]);

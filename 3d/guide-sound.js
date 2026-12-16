@@ -41,7 +41,8 @@ export function createGuideSound({ world, player, wayfinder, speech, say, button
     update(dt) {
       const pos = player.object.position;
       const out = guide.step({
-        pts: wayfinder.active ? wayfinder.routePoints() : null,
+        // the line of the floor the walker is on: after a lift ride the old floor's is not it
+        pts: wayfinder.active && wayfinder.routeFloor() === player.state.floor ? wayfinder.routePoints() : null,
         x: pos.x, z: pos.z, yaw: player.facingYaw(), dt, enabled,
         // a dialog is up, or the view is overhead: the walker is not walking the route
         paused: player.state.paused || player.state.mode !== "walk",
