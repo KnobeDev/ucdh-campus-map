@@ -2,7 +2,12 @@
   "_comment": [
     "Human verdicts on name/geometry conflicts the join reports. The join always keeps a building",
     "where the 2D map puts it; an entry here records WHY that was right (or wrong) so the report",
-    "can show the conflict as reviewed instead of asking again on every run."
+    "can show the conflict as reviewed instead of asking again on every run.",
+    "",
+    "\"footprints\" are the other kind of verdict: an OpenStreetMap way that IS a listed building, where",
+    "the join could not say so itself (the way has no name, and the schematic box only clips it). The",
+    "join takes each as given: the building is drawn once, on that outline, and the way is no longer",
+    "drawn a second time as an unnamed neighbour. Remove an entry to go back to the join's own answer."
   ],
   "conflicts": {
     "O": {
@@ -16,6 +21,22 @@
       "verifiedAgainst": "same as O",
       "note": "North building is Research 2 on the official map; OSM calls it Research I.",
       "decided": "2026-09-09"
+    }
+  },
+  "footprints": {
+    "LA": {
+      "osmId": 791935709,
+      "evidence": "The way is tagged building=school and has no name; the Language Academy of Sacramento is a school. It is the largest of three school buildings on that block (with ways 791942007 and 791935706, which stay unnamed neighbours) and the one the schematic box overlaps: by 779 m2, on its north-east wing. The way's centre is 42 m south-south-west of the box's. The Employment Development office's box is off its building the same way (55 m, same direction), which fits a local stretch in the schematic map rather than two different buildings.",
+      "was": "unmatched (name 0.00, IoU 0.14, 43 m): a schematic box in the local build and a signpost in the site build, with the school itself drawn as an unnamed neighbour beside it",
+      "decided": "2026-12-16",
+      "decidedBy": "data review (surrounding buildings audit); not yet confirmed by the owner"
+    },
+    "SED": {
+      "osmId": 907974975,
+      "evidence": "The way (building=yes, no name, 4799 m2) is the only building on its block south of the Kiwanis Family House. The schematic box overlaps its north end by 891 m2, and the rest of the box lies on ground OpenStreetMap maps as a car park: three parking aisles (service ways) run through it, so no building stands there. The way's centre is 55 m south of the box's.",
+      "was": "unmatched (name 0.00, IoU 0.09, 70 m): a schematic box across the car park in the local build and a signpost in the car park in the site build, with the office itself drawn as an unnamed neighbour",
+      "decided": "2026-12-16",
+      "decidedBy": "data review (surrounding buildings audit); not yet confirmed by the owner"
     }
   }
 }

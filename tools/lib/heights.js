@@ -93,6 +93,7 @@ const BY_OSM_TAG = {
   garage: 1,
   garages: 1,
   shed: 1,
+  hut: 1,
   roof: 1,
   commercial: 2,
   retail: 1,
@@ -115,8 +116,10 @@ const floorHeight = (cat) => FLOOR_H[cat] || FLOOR_H._default;
  * @param {string|null} opts.code     curated building code
  * @param {string|null} opts.cat      curated category
  * @param {string|null} opts.osmTag   the OSM building=* value
+ * @param {boolean} [opts.context]    an unclaimed footprint of the neighbourhood: what OSM calls
+ *   it (a house, a shed) says more about its height than the one category all of them share
  */
-function resolveHeight({ osmName, levels, heightTag, code, cat, osmTag } = {}) {
+function resolveHeight({ osmName, levels, heightTag, code, cat, osmTag, context = false } = {}) {
   const h = floorHeight(cat);
 
   if (Number.isFinite(heightTag) && heightTag > 2) {
@@ -133,7 +136,9 @@ function resolveHeight({ osmName, levels, heightTag, code, cat, osmTag } = {}) {
   if (byCode) {
     return { floors: byCode.floors, height: +(byCode.floors * h).toFixed(2), heightSource: byCode.source };
   }
-  const floors = (cat && BY_CATEGORY[cat]) || BY_OSM_TAG[osmTag] || 2;
+  // Every neighbour is passed as "external" (2 storeys), which used to win before the table
+  // above was ever read: each house, garage and shed stood 6.8 m tall.
+  const floors = (context && BY_OSM_TAG[osmTag]) || (cat && BY_CATEGORY[cat]) || BY_OSM_TAG[osmTag] || 2;
   return { floors, height: +(floors * h).toFixed(2), heightSource: "estimated" };
 }
 

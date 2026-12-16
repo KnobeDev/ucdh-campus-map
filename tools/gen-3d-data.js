@@ -25,7 +25,7 @@ const { resolveHeight, FLOOR_H } = require("./lib/heights");
 const { registerHospital, topFloorOver, helipadsOn } = require("./lib/floorplan");
 const { markUnderConstruction, dropPlaceholders, fenceDesignedSites } = require("./lib/construction-cover");
 const { withDesign } = require("./lib/designs");
-const { centroid, area, cleanRing, roundRing, round } = require("./lib/geom");
+const { centroid, area, contains, cleanRing, roundRing, round } = require("./lib/geom");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "3d", "campus-data.json");
@@ -36,6 +36,13 @@ const DECISIONS = path.join(ROOT, "ucdh-data", "join-decisions.json");
 function loadDecisions() {
   if (!fs.existsSync(DECISIONS)) return {};
   return JSON.parse(fs.readFileSync(DECISIONS, "utf8")).conflicts || {};
+}
+
+/** Footprints decided by a person (curated code -> OSM way id), for the join to take as given. */
+function loadPins() {
+  if (!fs.existsSync(DECISIONS)) return {};
+  const decided = JSON.parse(fs.readFileSync(DECISIONS, "utf8")).footprints || {};
+  return Object.fromEntries(Object.entries(decided).map(([code, d]) => [code, d.osmId]));
 }
 
 const pt = ([x, z]) => ({ x: round(x), z: round(z) });
@@ -124,11 +131,30 @@ function buildBuildingRecords(curatedEnu, matchResults, curated) {
       entryNode: curated.buildingEntry[r.code] || null,
       departments: deptsByBuilding.get(r.code) || [],
       match: { status: r.status, reason: r.reason, osmName: r.match ? r.match.name : null },
-      center: pt(cur.center),
+      // A decided footprint stands tens of metres from its schematic box: its name and its
+      // Guide me target go on the building. Every other building stays where the 2D map has it.
+      center: pt(r.evidence === "decision" ? pointInside(r.match.ring) : cur.center),
       pxCenter: { x: round(cur.x + (cur.w || 0) / 2, 1), y: round(cur.y + (cur.h || 0) / 2, 1) },
       footprints,
     };
   });
+}
+
+/** A point inside the outline: its centroid, or (an L or U shape's centroid can fall outside)
+ *  the middle of the widest run of the outline along the centroid's east-west line. */
+function pointInside(ring) {
+  const c = centroid(ring);
+  if (contains(ring, c)) return c;
+  const xs = [];
+  for (let i = 0; i < ring.length; i++) {
+    const [x1, z1] = ring[i];
+    const [x2, z2] = ring[(i + 1) % ring.length];
+    if (z1 > c[1] !== z2 > c[1]) xs.push(x1 + ((c[1] - z1) / (z2 - z1)) * (x2 - x1));
+  }
+  xs.sort((a, b) => a - b);
+  let best = null;
+  for (let i = 0; i + 1 < xs.length; i += 2) if (!best || xs[i + 1] - xs[i] > best[1] - best[0]) best = [xs[i], xs[i + 1]];
+  return best ? [(best[0] + best[1]) / 2, c[1]] : c;
 }
 
 function shellOf(m, cur, code) {
@@ -158,6 +184,7 @@ function contextBuildings(unclaimed) {
       heightTag: b.heightTag,
       osmTag: b.building,
       cat: "external",
+      context: true,
     });
     return {
       osmId: b.osmId,
@@ -317,6 +344,14 @@ function printReport(results, unclaimed, buildings, context) {
     }
   }
 
+  const decidedFootprints = matched.filter((r) => r.evidence === "decision");
+  if (decidedFootprints.length) {
+    console.log(`\nDECIDED FOOTPRINTS — the join could not reach these; ucdh-data/join-decisions.json says which way each is:`);
+    for (const r of decidedFootprints) {
+      console.log(`  ${r.code.padEnd(5)} ${r.name.slice(0, 40).padEnd(42)} → way ${r.match.osmId} ${(r.match.name || "(unnamed)")}  IoU ${r.match.iou.toFixed(2)} ${r.match.dist.toFixed(0)} m from the schematic box`);
+    }
+  }
+
   const complexes = results.filter((r) => r.annexes.length);
   if (complexes.length) {
     console.log(`\nMULTI-FOOTPRINT COMPLEXES — one curated building owning several OSM footprints:`);
@@ -358,7 +393,7 @@ function main() {
   const curated = loadCurated();
   const osm = loadOsm();
   const curatedEnu = curatedToEnu(curated.buildings);
-  const { results, unclaimed } = matchBuildings(curatedEnu, osm);
+  const { results, unclaimed } = matchBuildings(curatedEnu, osm, { pins: loadPins() });
   const buildings = buildBuildingRecords(curatedEnu, results, curated);
 
   // The Medical Center is built from its floor plan, not from extruded OSM
