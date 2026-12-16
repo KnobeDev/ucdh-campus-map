@@ -1,14 +1,14 @@
 {
-  "generated": "2026-11-21T04:44:01.619Z",
+  "generated": "2026-12-16T19:16:20.978Z",
   "curatedVersion": "applied-2026-05-20T09:16:03Z",
   "summary": {
     "curated": 66,
     "joinable": 57,
-    "matched": 53,
+    "matched": 55,
     "ambiguous": 0,
-    "unmatched": 3,
+    "unmatched": 1,
     "absent": 9,
-    "pctOfJoinable": 93
+    "pctOfJoinable": 96.5
   },
   "results": [
     {
@@ -2335,11 +2335,9 @@
       "cat": "external",
       "curatedArea": 2303.8010064222763,
       "candidates": 4,
-      "status": "unmatched",
-      "reason": "best candidate too weak (name 0.00, IoU 0.14, 43 m)",
-      "match": null,
-      "annexes": [],
-      "nearest": {
+      "status": "matched",
+      "reason": "decided in ucdh-data/join-decisions.json",
+      "match": {
         "osmId": 791935709,
         "name": null,
         "building": "school",
@@ -2350,7 +2348,10 @@
         "dist": 42.6,
         "isArea": false
       },
-      "runnerUp": null
+      "annexes": [],
+      "evidence": "decision",
+      "runnerUp": null,
+      "nearest": null
     },
     {
       "code": "DOJ",
@@ -2371,11 +2372,9 @@
       "cat": "external",
       "curatedArea": 5663.342066788173,
       "candidates": 2,
-      "status": "unmatched",
-      "reason": "best candidate too weak (name 0.00, IoU 0.09, 70 m)",
-      "match": null,
-      "annexes": [],
-      "nearest": {
+      "status": "matched",
+      "reason": "decided in ucdh-data/join-decisions.json",
+      "match": {
         "osmId": 907974975,
         "name": null,
         "building": "yes",
@@ -2386,7 +2385,10 @@
         "dist": 69.6,
         "isArea": false
       },
-      "runnerUp": null
+      "annexes": [],
+      "evidence": "decision",
+      "runnerUp": null,
+      "nearest": null
     },
     {
       "code": "F",
@@ -3162,12 +3164,6 @@
       "area": 664
     },
     {
-      "osmId": 791935709,
-      "name": null,
-      "building": "school",
-      "area": 3759
-    },
-    {
       "osmId": 791942007,
       "name": null,
       "building": "school",
@@ -3382,12 +3378,6 @@
       "name": "Playhouse Preschool",
       "building": "yes",
       "area": 123
-    },
-    {
-      "osmId": 907974975,
-      "name": null,
-      "building": "yes",
-      "area": 4799
     },
     {
       "osmId": 908290576,
