@@ -221,11 +221,34 @@ test("guide: walking backwards holds the sound and says so once; walking on brin
   const still = run(guide, s, { seconds: 3, speed: 0 });
   assert.deepStrictEqual(still.says, [g.SAY_BACK]);
   assert.ok(still.plays.length >= 2 && still.plays[0].t >= 0.4, "the sound is back, after the 0.4 s");
-  // And again: each hold is announced once.
+  // And again, once the walker has walked on for a while: each hold is announced once.
+  run(guide, s, { seconds: g.REPEAT_AFTER_S, speed: 1.4 });
   const again = run(guide, s, { seconds: 1, speed: 1.4, moveDeg: 180 });
   assert.deepStrictEqual(again.says, [g.SAY_PAUSED]);
   const on = run(guide, s, { seconds: 1, speed: 1.4 });
   assert.deepStrictEqual(on.says, [g.SAY_BACK]);
+});
+
+test("guide: shuffling back and forth does not fill the status line: a hold within 10 s of \"back on\" is silent both ways", async () => {
+  const g = await load();
+  assert.strictEqual(g.REPEAT_AFTER_S, 10);
+  const guide = g.createGuide();
+  const s = north();
+  run(guide, s, { seconds: 2, speed: 1.4 });
+  const says = [];
+  let heldPlays = 0;
+  // 8 seconds of one second back, one second on
+  for (let i = 0; i < 4; i++) {
+    const back = run(guide, s, { seconds: 1, speed: 1.4, moveDeg: 180 });
+    heldPlays += back.plays.filter((p) => p.t > 0.3 + DT).length;
+    says.push(...back.says, ...run(guide, s, { seconds: 1, speed: 1.4 }).says);
+  }
+  assert.deepStrictEqual(says, [g.SAY_PAUSED, g.SAY_BACK], "said for the first hold only");
+  assert.strictEqual(heldPlays, 0, "the sound is still held every time, said or not");
+  // ten seconds after that "back on", the next hold is spoken of again
+  run(guide, s, { seconds: g.REPEAT_AFTER_S, speed: 1.4 });
+  assert.deepStrictEqual(run(guide, s, { seconds: 1, speed: 1.4, moveDeg: 180 }).says, [g.SAY_PAUSED]);
+  assert.deepStrictEqual(run(guide, s, { seconds: 1, speed: 1.4 }).says, [g.SAY_BACK]);
 });
 
 test("guide: the hold belongs to the route: when guiding stops mid-hold nothing more is said, and the next route starts clean", async () => {

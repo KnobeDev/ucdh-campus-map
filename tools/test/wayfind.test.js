@@ -62,6 +62,18 @@ test("wayfind: a leg change must be seen twice before it counts (doorstep dither
   assert.ok(r.changed, "two consecutive sightings settle the new leg");
 });
 
+test("wayfind: the route is solved again only once the walker has moved a metre or changed floor", async () => {
+  const { resolveDue, RESOLVE_AFTER_M } = await import(CORE);
+  assert.strictEqual(RESOLVE_AFTER_M, 1);
+  assert.strictEqual(resolveDue(null, 0, 0, null), true, "nothing solved yet");
+  const at = { x: 10, z: 20, floor: "3" };
+  assert.strictEqual(resolveDue(at, 10, 20, "3"), false, "standing still");
+  assert.strictEqual(resolveDue(at, 10.6, 20.6, "3"), false, "0.85 m");
+  assert.strictEqual(resolveDue(at, 10, 21, "3"), true, "a metre on");
+  assert.strictEqual(resolveDue(at, 10, 20, "4"), true, "a lift ride moves no distance but changes the floor");
+  assert.strictEqual(resolveDue({ x: 0, z: 0, floor: null }, 0.2, 0, "1"), true, "in through the door");
+});
+
 test("wayfind: walking minutes never round to zero", async () => {
   const { walkMinutes } = await import(CORE);
   assert.strictEqual(walkMinutes(10), 1);

@@ -71,6 +71,22 @@ function pointsThroughBuildings(rc, obstacles, pts, code = null) {
   return n;
 }
 
+/** How deep (metres) a line goes into any building other than the ones holding its two ends. */
+function deepestInto(rc, obstacles, pts, code = null) {
+  const holds = (ring, p) => rc.depthInRing(ring, p[0], p[1]) > 0;
+  const own = new Set(obstacles.filter((ring, i) => holds(ring, pts[0]) || holds(ring, pts[pts.length - 1]) || (code && obstacles.owners && obstacles.owners[i] === code)));
+  let deepest = 0;
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1]; const b = pts[k];
+    const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1));
+    for (let q = 0; q <= steps; q++) {
+      const x = a[0] + ((b[0] - a[0]) * q) / steps; const z = a[1] + ((b[1] - a[1]) * q) / steps;
+      for (const ring of obstacles) if (!own.has(ring)) deepest = Math.max(deepest, rc.depthInRing(ring, x, z));
+    }
+  }
+  return deepest;
+}
+
 test("outdoors: the walker's solid shapes are what routes keep out of", async () => {
   const { rc, data } = await load();
   const rings = rc.obstacleRings(data.buildings, data.context);
@@ -211,6 +227,34 @@ test("outdoors: a straightened line never cuts a corner through a building or a 
     const a = fenced.pts[k - 1]; const b = fenced.pts[k];
     for (let q = 0; q <= 40; q++) assert.strictEqual(rc.depthInRing(block, a[0] + ((b[0] - a[0]) * q) / 40, a[1] + ((b[1] - a[1]) * q) / 40), 0, "the line enters the fenced site");
   }
+});
+
+test("outdoors: pulling a line straight takes it no further into a building than a walker can go", async () => {
+  const { rc, data } = await load();
+  assert.ok(rc.STRAIGHT_GRACE <= 0.3, "a straightened stretch keeps to within 0.3 m of a building's outline");
+  // A walk that bows 0.9 m out round the end of a block; the straight line would run 0.6 m inside it.
+  const paths = [{ kind: "foot", name: null, pts: [[0, 0], [5, 0.9], [10, 0]] }];
+  const block = [[3, -5], [7, -5], [7, 0.6], [3, 0.6]];
+  const bowed = rc.route(rc.buildRouteGraph(paths, { obstacles: [block] }), { x: 0, z: 0 }, { x: 10, z: 0 });
+  assert.ok(bowed.ok);
+  assert.ok(deepestInto(rc, [block], bowed.pts) <= rc.STRAIGHT_GRACE + 1e-9, `the line runs ${deepestInto(rc, [block], bowed.pts).toFixed(2)} m inside the block`);
+  // On the campus: no straightened route goes deeper into a building than its mapped walk did,
+  // beyond that 0.3 m.
+  const obstacles = rc.obstacleRings(data.buildings, data.context);
+  const graph = rc.buildRouteGraph(data.paths, { construction: data.construction, today: TODAY, obstacles });
+  const deeper = [];
+  for (const [a, b] of samplePairs(data)) {
+    const snap = rc.snapToGraph(graph, a.center.x, a.center.z, { outside: true });
+    const from = { x: snap.x, z: snap.z };
+    const to = { x: b.center.x, z: b.center.z, code: b.code };
+    const before = rc.route(graph, from, to, { straighten: false });
+    const after = rc.route(graph, from, to);
+    if (!after.ok) continue;
+    const was = deepestInto(rc, obstacles, before.pts, b.code);
+    const is = deepestInto(rc, obstacles, after.pts, b.code);
+    if (is > Math.max(was, rc.STRAIGHT_GRACE) + 0.05) deeper.push(`${a.code} to ${b.code}: ${was.toFixed(2)} m became ${is.toFixed(2)} m`);
+  }
+  assert.deepStrictEqual(deeper, []);
 });
 
 test("outdoors: a turn costs a few metres, so a route does not weave between two parallel walks", async () => {
