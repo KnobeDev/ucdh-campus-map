@@ -27,7 +27,7 @@ import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
 import { flatPatch, extrudedRing } from "./geometry.js?v=7";
 import { pointInPolygon } from "./buildings.js?v=13";
 import { labelSprite } from "./labels.js?v=6";
-import { WALL_T, wallSegments, walkable, routeIndoor, exitSpot } from "./interior-core.js?v=3";
+import { WALL_T, wallSegments, walkable, routeIndoor, exitSpot } from "./interior-core.js?v=4";
 import { liftToward, liftReaches } from "./wayfind-core.js?v=2";
 import { landingSpot, DOOR_STEP } from "./door-core.js?v=1";
 import { pattern, padTexture, DAY_EMISSIVE } from "./designed.js?v=6";

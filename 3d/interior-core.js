@@ -290,7 +290,20 @@ function pointClear(interior, cl, x, z, need, solidOk) {
   if (cl.edge[id]) {
     if (!cl.rings.some((r) => inRing(r, x, z))) return false;
   } else if (cells[id] === OUTSIDE) return false;
-  if (cells[id] === SOLID && !solidOk) return false;
+  if (!solidOk) {
+    if (cells[id] === SOLID) return false;
+    // A core has no walls of its own: keep the same distance from its box as from a wall,
+    // so a line cannot clip its corner between two of the points checked.
+    const { u, v } = toGrid(frame, x, z);
+    for (let dj = -1; dj <= 1; dj++) {
+      for (let di = -1; di <= 1; di++) {
+        if ((!di && !dj) || !inGrid(frame, i + di, j + dj) || cells[idx(frame, i + di, j + dj)] !== SOLID) continue;
+        const du = di ? (di > 0 ? i + 1 - u : u - i) : 0;
+        const dv = dj ? (dj > 0 ? j + 1 - v : v - j) : 0;
+        if (Math.hypot(du, dv) * frame.cell < need) return false;
+      }
+    }
+  }
   if (nearestGridWall(interior, x, z) < need) return false;
   const segs = cl.per[id];
   if (segs) {
@@ -447,28 +460,22 @@ export function insideCellNear(interior, x, z) {
   return best;
 }
 
+const TURN_TIE = 1e-4; // cells a turn costs the grid search: a tie-break, never a detour
+
 /**
- * Shortest walk along the grid between two world points, honouring walls and the steps the
- * outline cuts (stepBlocked).
- * @param {object} [opts]
- * @param {Array}  [opts.rings]  the floor's shapes (footprints, then connectors). With them the
- *   two ends join the grid where a walker can really go (anchorCell); without, at the nearest cell.
- * @returns {{pts: Array<[number, number]>, length: number} | null}
+ * Shortest walk over the cells from `start` to `goal`, as a list of cell indices, honouring
+ * walls and the steps the outline cuts (stepBlocked). With `turn` a state is (cell, the way
+ * come in), so a change of direction can be charged; with 0 a state is a cell.
  */
-export function routeIndoor(interior, from, to, { rings = null } = {}) {
+function gridWalk(interior, start, goal, turn) {
   const { frame, cells } = interior;
-  const a = anchorCell(interior, rings, from);
-  const b = anchorCell(interior, rings, to);
-  if (!a || !b) return null;
   const n = frame.cols * frame.rows;
-  const start = idx(frame, a.i, a.j);
-  const goal = idx(frame, b.i, b.j);
-  const dist = new Float64Array(n).fill(Infinity);
-  const prev = new Int32Array(n).fill(-1);
-  dist[start] = 0;
-  // Plain BFS-with-heap over uniform costs (a tiny Dijkstra keeps it exact when
-  // turn costs are added later); A* isn't needed at these sizes.
-  const heap = [[0, start]];
+  const keyOf = (id, d) => (turn ? id * 5 + d + 1 : id);
+  const dist = new Float64Array(turn ? n * 5 : n).fill(Infinity);
+  const prev = new Int32Array(turn ? n * 5 : n).fill(-1);
+  const first = keyOf(start, -1);
+  dist[first] = 0;
+  const heap = [[0, first, start, -1]];
   const push = (item) => {
     heap.push(item);
     let k = heap.length - 1;
@@ -498,31 +505,59 @@ export function routeIndoor(interior, from, to, { rings = null } = {}) {
     }
     return top;
   };
+  let end = -1;
   while (heap.length) {
-    const [d, id] = pop();
-    if (d > dist[id]) continue;
-    if (id === goal) break;
+    const [d, key, id, came] = pop();
+    if (d > dist[key]) continue;
+    if (id === goal) { end = key; break; }
     const i = id % frame.cols;
     const j = (id - i) / frame.cols;
-    for (const [di, dj] of DIRS) {
+    for (let way = 0; way < DIRS.length; way++) {
+      const [di, dj] = DIRS[way];
       const ni = i + di;
       const nj = j + dj;
       if (!inGrid(frame, ni, nj)) continue;
       const nid = idx(frame, ni, nj);
       if (cells[nid] === OUTSIDE || cells[nid] === SOLID || stepBlocked(interior, i, j, di, dj)) continue;
-      const nd = d + 1;
-      if (nd < dist[nid]) {
-        dist[nid] = nd;
-        prev[nid] = id;
-        push([nd, nid]);
+      const nd = d + 1 + (turn && came >= 0 && came !== way ? turn : 0);
+      const nkey = keyOf(nid, way);
+      if (nd < dist[nkey]) {
+        dist[nkey] = nd;
+        prev[nkey] = key;
+        push([nd, nkey, nid, way]);
       }
     }
   }
-  if (dist[goal] === Infinity) return null;
+  if (end < 0) return null;
   const chain = [];
-  for (let id = goal; id !== -1; id = prev[id]) chain.push(id);
-  chain.reverse();
+  for (let key = end; key !== -1; key = prev[key]) chain.push(turn ? Math.floor(key / 5) : key);
+  return chain.reverse();
+}
+
+/**
+ * Shortest walk along the grid between two world points, honouring walls and the steps the
+ * outline cuts (stepBlocked).
+ * @param {object} [opts]
+ * @param {Array}  [opts.rings]  the floor's shapes (footprints, then connectors). With them the
+ *   two ends join the grid where a walker can really go (anchorCell); without, at the nearest cell.
+ * @param {boolean} [opts.straighten]  default true (needs rings): the line is pulled straight
+ *   wherever a walker can follow the straight line (pullStraight); false gives the grid's own
+ *   line, cell centre to cell centre.
+ * @returns {{pts: Array<[number, number]>, length: number} | null}
+ */
+export function routeIndoor(interior, from, to, { rings = null, straighten = true } = {}) {
+  const { frame, cells } = interior;
+  const a = anchorCell(interior, rings, from);
+  const b = anchorCell(interior, rings, to);
+  if (!a || !b) return null;
+  const start = idx(frame, a.i, a.j);
+  const goal = idx(frame, b.i, b.j);
+  // Of the grid's many equally short walks, the one with the fewest turns: an L, not a staircase.
+  // The cost of a turn is far too small to buy a single extra cell.
+  const chain = gridWalk(interior, start, goal, rings && straighten ? TURN_TIE : 0);
+  if (!chain) return null;
   let centres = chain.map((id) => cellCenter(frame, id % frame.cols, Math.floor(id / frame.cols)));
+  let ids = chain;
   // Don't send the walker back to the middle of the cell they are standing in
   // (or on to the middle of the goal's cell past the goal): two route cells are
   // adjacent with no wall between them, so their union is a convex rectangle
@@ -530,19 +565,98 @@ export function routeIndoor(interior, from, to, { rings = null } = {}) {
   // other stays clear of every wall.
   if (chain.length >= 2 && rings) {
     // With the floor's shapes the claim is checked, not assumed: the outline is not on the grid.
-    if (lineClear(interior, rings, centres[1][0], centres[1][1], from.x, from.z, { looseB: true })) centres = centres.slice(1);
+    if (lineClear(interior, rings, centres[1][0], centres[1][1], from.x, from.z, { looseB: true })) { centres = centres.slice(1); ids = ids.slice(1); }
     const e = centres[centres.length - 2];
-    if (e && lineClear(interior, rings, e[0], e[1], to.x, to.z, { looseB: true })) centres = centres.slice(0, -1);
+    if (e && lineClear(interior, rings, e[0], e[1], to.x, to.z, { looseB: true })) { centres = centres.slice(0, -1); ids = ids.slice(0, -1); }
   } else if (chain.length >= 2) {
     const c0 = cellOf(frame, from.x, from.z);
     const cn = cellOf(frame, to.x, to.z);
     if (c0.i === a.i && c0.j === a.j && !stepBlocked(interior, a.i, a.j, (chain[1] % frame.cols) - a.i, Math.floor(chain[1] / frame.cols) - a.j)) centres = centres.slice(1);
     if (centres.length >= 2 && cn.i === b.i && cn.j === b.j) centres = centres.slice(0, -1);
   }
-  const pts = simplify([[from.x, from.z], ...centres, [to.x, to.z]]);
+  const along = [[from.x, from.z], ...centres, [to.x, to.z]];
+  const pts = simplify(rings && straighten ? pullStraight(interior, rings, along, [-1, ...ids, -1]) : along);
   let length = 0;
   for (let k = 1; k < pts.length; k++) length += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
   return { pts, length };
+}
+
+const PULL_PAST = 8; // points a pull looks past one it cannot see, for one it can (round a pillar's corner)
+const TURN_DEG = 30; // a change of direction of more than this is a turn
+const TURN_WORTH = 6; // metres of walking a turn is worth: the line takes a turn only to save more
+
+/**
+ * Pull a route line straight: of all the lines through some of its points, in order, in which
+ * each stretch is one a walker can follow in a straight line (lineClear: on the floor, out of
+ * the cores, clear of every wall), the one with the least length plus TURN_WORTH metres a turn.
+ * A grid route across a hall is a staircase of right-angle turns; pulled, it is one line. A
+ * one-cell sidestep in a corridor becomes a slant, not two square turns. Every stretch is a
+ * shortcut between two points of the line, so the line never gets longer.
+ */
+function pullStraight(interior, rings, pts, cellIds) {
+  const n = pts.length;
+  if (n < 3) return pts;
+  // Whether one cell's centre sees another's never changes for a floor, so it is worked out
+  // once: a route is planned again every moment the walker moves, over mostly the same cells.
+  const cl = clearanceOf(interior, rings);
+  const seen = cl.seen || (cl.seen = new Map());
+  const cellCount = interior.frame.cols * interior.frame.rows;
+  const clear = (i, k) => {
+    const a = cellIds[i];
+    const b = cellIds[k];
+    if (a < 0 || b < 0) return lineClear(interior, rings, pts[i][0], pts[i][1], pts[k][0], pts[k][1], { looseA: i === 0, looseB: k === n - 1 });
+    const key = Math.min(a, b) * cellCount + Math.max(a, b);
+    let is = seen.get(key);
+    if (is === undefined) {
+      is = lineClear(interior, rings, pts[i][0], pts[i][1], pts[k][0], pts[k][1]);
+      seen.set(key, is);
+    }
+    return is;
+  };
+  // sees[i]: the points after i that i can go straight to (the next one always: it is the grid's own step).
+  const sees = [];
+  for (let i = 0; i < n - 1; i++) {
+    const list = [i + 1];
+    for (let k = i + 2, missed = 0; k < n && missed < PULL_PAST; k++) {
+      if (clear(i, k)) { list.push(k); missed = 0; } else missed++;
+    }
+    sees.push(list);
+  }
+  const cosTurn = Math.cos((TURN_DEG * Math.PI) / 180);
+  const len = (i, k) => Math.hypot(pts[k][0] - pts[i][0], pts[k][1] - pts[i][1]);
+  // best[k]: for each point i that goes straight to k, the least cost of a line ending i -> k.
+  const best = Array.from({ length: n }, () => new Map());
+  for (const k of sees[0]) best[k].set(0, { cost: len(0, k), from: -1 });
+  for (let i = 1; i < n - 1; i++) {
+    if (!best[i].size) continue;
+    for (const k of sees[i]) {
+      const l = len(i, k);
+      if (l < 1e-9) continue;
+      const ux = (pts[k][0] - pts[i][0]) / l;
+      const uz = (pts[k][1] - pts[i][1]) / l;
+      let least = null;
+      for (const [h, was] of best[i]) {
+        const lh = len(h, i);
+        const cos = lh < 1e-9 ? 1 : ((pts[i][0] - pts[h][0]) * ux + (pts[i][1] - pts[h][1]) * uz) / lh;
+        const cost = was.cost + l + (cos < cosTurn ? TURN_WORTH : 0);
+        if (!least || cost < least.cost) least = { cost, from: h };
+      }
+      const had = best[k].get(i);
+      if (!had || least.cost < had.cost) best[k].set(i, least);
+    }
+  }
+  let at = n - 1;
+  let via = -1;
+  for (const [i, was] of best[at]) if (via < 0 || was.cost < best[at].get(via).cost) via = i;
+  if (via < 0) return pts;
+  const out = [pts[at]];
+  while (via >= 0) {
+    out.push(pts[via]);
+    const { from } = best[at].get(via);
+    at = via;
+    via = from;
+  }
+  return out.reverse();
 }
 
 /** Drop points that sit on the straight line between their neighbours. */

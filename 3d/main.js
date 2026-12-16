@@ -9,10 +9,10 @@ import { initialTheme, saveTheme } from "./theme.js?v=6";
 import { buildHospital } from "./hospital.js?v=23";
 import { createPlayer } from "./player.js?v=27";
 import { createFloorPicker } from "./elevator-ui.js?v=9";
-import { buildRouteGraph, snapToGraph } from "./route-core.js?v=2";
+import { buildRouteGraph, snapToGraph, obstacleRings } from "./route-core.js?v=3";
 import { createWayfinder } from "./wayfind.js?v=7";
 import { roomDestinations, liftChoices, liftHint } from "./wayfind-core.js?v=2";
-import { buildConstruction, buildPointLayers, buildPlaceMarkers } from "./layers.js?v=13";
+import { buildConstruction, buildPointLayers, buildPlaceMarkers } from "./layers.js?v=14";
 import { zoneListText } from "./caution-core.js?v=1";
 import { createSpeech } from "./speech.js?v=8";
 import { readingMs } from "./speech-core.js?v=3";
@@ -390,7 +390,7 @@ function wireWayfinding(data, hospital, player, wayfinder, graph, canvas, walker
     const s = targets.get(start.value);
     if (s) {
       // Begin on the nearest walkway outside the chosen start — never inside its footprint.
-      const snap = snapToGraph(graph, s.x, s.z);
+      const snap = snapToGraph(graph, s.x, s.z, { outside: true });
       player.leaveBuilding();
       player.teleport(snap ? snap.x : s.x, snap ? snap.z : s.z);
       walker.setWhere();
@@ -491,7 +491,8 @@ async function boot() {
   const sonar = createSonar(world, { index, hospital, player, speech, say, places });
   const picking = createPicking(world, { index, player, places, floorAt: (x, z) => hospital.topFloorAt(x, z), onSelect: (d) => showInfo(d, data) });
   wireSenses(speech, sonar, picking, player, canvas);
-  const graph = buildRouteGraph(data.paths, { construction: data.construction });
+  // The route network knows the buildings the walker cannot walk through, so the gold line never does.
+  const graph = buildRouteGraph(data.paths, { construction: data.construction, obstacles: obstacleRings(data.buildings, data.context) });
   const wayfinder = createWayfinder(world, { graph, hospital, player, say, ui: wayfindUi() });
   walker.setWayfinder(wayfinder);
   const wayfindingWiring = wireWayfinding(data, hospital, player, wayfinder, graph, canvas, walker, session);

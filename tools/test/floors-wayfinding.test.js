@@ -18,34 +18,9 @@ const load = async () => ({
   wf: await import(url("wayfind-core.js")),
   hospital: JSON.parse(fs.readFileSync(DATA, "utf8")).hospital,
 });
-const shapesOf = (f) => [...f.rings, ...(f.links || []).map((l) => l.ring)];
+const { shapesOf, indoorFaults } = require("./route-checks");
 const FLOORS_WITH_ROOMS = ["LL", "1", "2", "3", "4", "5", "6", "7", "8", "10", "11", "12", "14"];
-const STEP = 0.25; // metres between the points checked along a route line
-
-/** Do segments a-b and c-d properly cross? */
-function crosses(a, b, c, d) {
-  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-  const d1 = o(a, b, c); const d2 = o(a, b, d); const d3 = o(c, d, a); const d4 = o(c, d, b);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
-}
-
-/** What is wrong with a route line on a floor: counts of points off the floor, wall crossings, points the walker cannot stand on. */
-function faults(core, f, pts) {
-  const shapes = shapesOf(f);
-  const walls = [...f.interior.perimeter, ...core.wallSegments(f.interior)];
-  const out = { off: 0, wallCrossings: 0, blocked: 0 };
-  for (let k = 1; k < pts.length; k++) {
-    const a = pts[k - 1]; const b = pts[k];
-    for (const w of walls) if (crosses(a, b, [w[0], w[1]], [w[2], w[3]])) out.wallCrossings++;
-    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP));
-    for (let q = 0; q <= n; q++) {
-      const x = a[0] + ((b[0] - a[0]) * q) / n; const z = a[1] + ((b[1] - a[1]) * q) / n;
-      if (!shapes.some((r) => core.inRing(r, x, z))) out.off++;
-      else if (!core.walkable(f.interior, shapes, x, z)) out.blocked++;
-    }
-  }
-  return out;
-}
+const faults = indoorFaults;
 
 test("floors: every room on every floor is in the wayfinding list, once", async () => {
   const { wf, hospital } = await load();

@@ -12,7 +12,7 @@ import * as THREE from "./lib/three.module.js";
 import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
 import { flatPatch } from "./geometry.js?v=7";
 import { labelSprite } from "./labels.js?v=6";
-import { isZoneActive } from "./route-core.js?v=2";
+import { isZoneActive } from "./route-core.js?v=3";
 import { pointInPolygon } from "./buildings.js?v=13";
 import { cautionText, labelHeightFor, labelAnchors, signHeightAt, signHeightCap } from "./caution-core.js?v=1";
 import { hazardMaterial, cautionSprite } from "./caution.js?v=1";
