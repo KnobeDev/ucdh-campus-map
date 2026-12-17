@@ -89,7 +89,7 @@ const BY_OSM_TAG = {
   house: 1,
   detached: 1,
   residential: 2,
-  apartments: 3,
+  apartments: 2, // the owner, 2026-12-16, of the one block in reach (way 791538110): back to two storeys
   garage: 1,
   garages: 1,
   shed: 1,
@@ -105,6 +105,12 @@ const BY_OSM_TAG = {
   yes: 2,
 };
 
+// A surrounding house this large is drawn two storeys (the owner, 2026-12-16: houses one storey,
+// "but two for the 33 houses of 150 m² or more"). No storey count is mapped for any of them, so
+// either height is an estimate.
+const BIG_HOUSE_M2 = 150;
+const HOUSE_TAGS = new Set(["house", "detached"]);
+
 const floorHeight = (cat) => FLOOR_H[cat] || FLOOR_H._default;
 
 /**
@@ -118,8 +124,9 @@ const floorHeight = (cat) => FLOOR_H[cat] || FLOOR_H._default;
  * @param {string|null} opts.osmTag   the OSM building=* value
  * @param {boolean} [opts.context]    an unclaimed footprint of the neighbourhood: what OSM calls
  *   it (a house, a shed) says more about its height than the one category all of them share
+ * @param {number|null} [opts.area]   the footprint's area in m², for a neighbourhood house
  */
-function resolveHeight({ osmName, levels, heightTag, code, cat, osmTag, context = false } = {}) {
+function resolveHeight({ osmName, levels, heightTag, code, cat, osmTag, context = false, area = null } = {}) {
   const h = floorHeight(cat);
 
   if (Number.isFinite(heightTag) && heightTag > 2) {
@@ -138,8 +145,9 @@ function resolveHeight({ osmName, levels, heightTag, code, cat, osmTag, context 
   }
   // Every neighbour is passed as "external" (2 storeys), which used to win before the table
   // above was ever read: each house, garage and shed stood 6.8 m tall.
-  const floors = (context && BY_OSM_TAG[osmTag]) || (cat && BY_CATEGORY[cat]) || BY_OSM_TAG[osmTag] || 2;
+  const bigHouse = context && HOUSE_TAGS.has(osmTag) && Number.isFinite(area) && area >= BIG_HOUSE_M2;
+  const floors = bigHouse ? 2 : (context && BY_OSM_TAG[osmTag]) || (cat && BY_CATEGORY[cat]) || BY_OSM_TAG[osmTag] || 2;
   return { floors, height: +(floors * h).toFixed(2), heightSource: "estimated" };
 }
 
-module.exports = { resolveHeight, floorHeight, FLOOR_H };
+module.exports = { resolveHeight, floorHeight, FLOOR_H, BIG_HOUSE_M2 };

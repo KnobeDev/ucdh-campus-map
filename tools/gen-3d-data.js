@@ -185,6 +185,7 @@ function contextBuildings(unclaimed) {
       osmTag: b.building,
       cat: "external",
       context: true,
+      area: area(b.ring),
     });
     return {
       osmId: b.osmId,
