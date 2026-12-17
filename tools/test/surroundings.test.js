@@ -90,6 +90,9 @@ test("join decisions: each decided footprint says which way, why, when and who d
     assert.ok(d.evidence && d.evidence.length > 60, `${code}: the evidence`);
     assert.match(d.decided, /^\d{4}-\d{2}-\d{2}$/);
     assert.ok(d.decidedBy && d.decidedBy.length > 5, `${code}: who decided`);
+    // the owner looked at each outline against its references on 2026-12-16 and said yes
+    assert.match(d.confirmed || "", /^\d{4}-\d{2}-\d{2}$/, `${code}: when the owner confirmed it`);
+    assert.doesNotMatch(d.decidedBy, /not yet confirmed/, code);
   }
 });
 
@@ -142,26 +145,43 @@ test("the surrounding buildings: each a building, once, with a plain outline, an
 
 // ---- heights -----------------------------------------------------------------------------------
 
-test("heights: a surrounding house, garage, shed or hut is one storey; a listed building keeps its category's", () => {
+// The owner, 2026-12-16, on the approval page ("Map wall and building approvals"): houses stay
+// one storey, "but two for the 33 houses of 150 m² or more"; the apartment block the same change
+// had raised to three storeys goes "back to 2 storeys".
+test("heights: a surrounding garage, shed, hut or small house is one storey; a house of 150 m² or more is two", () => {
   for (const tag of ["house", "garage", "shed", "hut"]) {
-    assert.deepStrictEqual(resolveHeight({ osmTag: tag, cat: "external", context: true }), { floors: 1, height: 3.4, heightSource: "estimated" }, tag);
+    assert.deepStrictEqual(resolveHeight({ osmTag: tag, cat: "external", context: true, area: 120 }), { floors: 1, height: 3.4, heightSource: "estimated" }, tag);
   }
+  assert.deepStrictEqual(resolveHeight({ osmTag: "house", cat: "external", context: true, area: 150 }), { floors: 2, height: 6.8, heightSource: "estimated" });
+  assert.strictEqual(resolveHeight({ osmTag: "house", cat: "external", context: true, area: 149.9 }).floors, 1);
+  assert.strictEqual(resolveHeight({ osmTag: "house", cat: "external", context: true }).floors, 1, "a house of unknown size is one storey");
+  // only a house: a big garage or shed is still one storey
+  for (const tag of ["garage", "shed", "hut"]) assert.strictEqual(resolveHeight({ osmTag: tag, cat: "external", context: true, area: 400 }).floors, 1, tag);
   assert.strictEqual(resolveHeight({ osmTag: "yes", cat: "external", context: true }).floors, 2);
   assert.strictEqual(resolveHeight({ osmTag: "school", cat: "external", context: true }).floors, 2);
-  assert.strictEqual(resolveHeight({ osmTag: "apartments", cat: "external", context: true }).floors, 3);
+  assert.strictEqual(resolveHeight({ osmTag: "apartments", cat: "external", context: true }).floors, 2);
   assert.strictEqual(resolveHeight({ osmTag: "never-heard-of-it", cat: "external", context: true }).floors, 2);
   // what OpenStreetMap states still comes first
+  assert.strictEqual(resolveHeight({ osmTag: "house", cat: "external", context: true, levels: 1, area: 300 }).floors, 1);
   assert.strictEqual(resolveHeight({ osmTag: "house", cat: "external", context: true, levels: 2 }).floors, 2);
   // a campus-listed building is not a neighbour: its category decides, as before
   assert.strictEqual(resolveHeight({ osmTag: "house", cat: "external" }).floors, 2);
   assert.strictEqual(resolveHeight({ osmTag: "house", cat: "clinic" }).floors, 3);
 });
 
-test("the surrounding buildings: no house, garage, shed or hut is drawn two storeys tall on a guess", () => {
+test("the surrounding buildings: garages, sheds, huts and houses under 150 m² stand one storey, larger houses two", () => {
   const low = FULL.context.filter((c) => ["house", "garage", "shed", "hut"].includes(c.osmTag));
   assert.ok(low.length > 100, `${low.length} houses, garages, sheds and huts`);
+  let big = 0;
   for (const c of low) {
-    if (c.heightSource === "estimated") assert.strictEqual(c.floors, 1, `${c.osmId} (${c.osmTag}) is ${c.floors} storeys`);
+    if (c.heightSource !== "estimated") continue;
+    const two = c.osmTag === "house" && geom.area(c.ring) >= 150;
+    if (two) big++;
+    assert.strictEqual(c.floors, two ? 2 : 1, `${c.osmId} (${c.osmTag}, ${Math.round(geom.area(c.ring))} m²) is ${c.floors} storeys`);
   }
+  assert.ok(big >= 30 && big <= 45, `${big} houses of 150 m² or more`);
+  const block = FULL.context.find((c) => c.osmId === 791538110);
+  assert.ok(block && block.osmTag === "apartments", "the apartment block north-west of the campus");
+  assert.strictEqual(block.floors, 2);
   assert.deepStrictEqual(SITE.context, FULL.context, "the site's copy is the same list");
 });
