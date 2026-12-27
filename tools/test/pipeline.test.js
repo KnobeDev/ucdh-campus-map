@@ -250,3 +250,56 @@ test("construction: an unnamed admin hotspot is a zone's ground, never a buildin
   assert.strictEqual(out[0].footprints[0].height, 7.2);
   assert.strictEqual(buildings.length, 2, "inputs are not mutated");
 });
+
+// ---- one solid drawn once, and a stop outside it ---------------------------------------------
+
+test("solids: an outline wholly inside another of the same building, and no taller, is dropped", () => {
+  const { dropNestedShells } = require("../lib/solids");
+  const lot = { osmId: 1, ring: [[0, 0], [80, 0], [80, 95], [0, 95]], height: 6.8 };
+  const hut = { osmId: 2, ring: [[20, 40], [30, 40], [30, 50], [20, 50]], height: 6.8 };
+  const tower = { ...hut, osmId: 3, height: 33.6 };
+  const apart = { osmId: 4, ring: [[100, 0], [110, 0], [110, 10], [100, 10]], height: 6.8 };
+  const astride = { osmId: 5, ring: [[70, 40], [90, 40], [90, 50], [70, 50]], height: 6.8 };
+  assert.deepStrictEqual(dropNestedShells([lot, hut]).map((f) => f.osmId), [1]);
+  assert.deepStrictEqual(dropNestedShells([hut, lot]).map((f) => f.osmId), [1], "whichever comes first");
+  assert.deepStrictEqual(dropNestedShells([lot, tower, apart, astride]).map((f) => f.osmId), [1, 3, 4, 5], "a tower on a podium, a separate wing and one that only overlaps all stay");
+  assert.deepStrictEqual(dropNestedShells([lot, { ...lot, osmId: 6 }]).map((f) => f.osmId), [1], "the same outline twice is kept once");
+  assert.deepStrictEqual(dropNestedShells([hut]), [hut]);
+});
+
+test("solids: a stop inside a building is moved just outside its nearest wall; any other stop is left alone", () => {
+  const { clearOfSolids, STOP_CLEAR } = require("../lib/solids");
+  const solid = { code: "RM", footprints: [{ ring: [[0, 0], [80, 0], [80, 95], [0, 95]], height: 6.8 }] };
+  const lawn = { code: "VC", footprints: [{ ring: [[200, 0], [280, 0], [280, 95], [200, 95]], height: 0 }] };
+  const stops = [{ id: "in", name: "A", x: 4, z: 30 }, { id: "out", name: "B", x: -5, z: 30 }, { id: "lawn", name: "C", x: 240, z: 40 }];
+  const out = clearOfSolids(stops, [solid, lawn]);
+  assert.deepStrictEqual(out[0], { id: "in", name: "A", x: -STOP_CLEAR, z: 30 });
+  assert.strictEqual(out[1], stops[1]);
+  assert.strictEqual(out[2], stops[2], "a lawn or a surface car park is ground");
+  assert.deepStrictEqual(stops[0], { id: "in", name: "A", x: 4, z: 30 }, "the input is not modified");
+  // Where just outside the wall is inside the building next door, the stop stays where it was.
+  const next = { code: "N", footprints: [{ ring: [[-10, 0], [-0.2, 0], [-0.2, 95], [-10, 95]], height: 6.8 }] };
+  assert.strictEqual(clearOfSolids([stops[0]], [solid, next])[0], stops[0]);
+});
+
+test("output: Ronald McDonald House is one solid, and no shuttle stop stands inside a building", (t) => {
+  if (!fs.existsSync(DATA)) return t.skip("run tools/gen-3d-data.js first");
+  const data = JSON.parse(fs.readFileSync(DATA, "utf8"));
+  const by = (code) => data.buildings.find((b) => b.code === code);
+  assert.deepStrictEqual(by("RM").footprints.map((f) => f.osmId), [1256341458]);
+  assert.strictEqual(by("T").footprints.length, 5, "the Medical Center keeps its towers, which stand on its podium");
+  assert.strictEqual(data.meta.counts.footprints, data.buildings.reduce((n, b) => n + b.footprints.length, 0));
+  const inside = [];
+  for (const s of data.points.shuttle) for (const b of data.buildings) for (const f of b.footprints) {
+    if (f.height > 0 && geom.contains(f.ring, [s.x, s.z])) inside.push(`${s.name} in ${b.code}`);
+  }
+  assert.deepStrictEqual(inside, []);
+  // The Ronald McDonald House stop: 3.7 m inside the west wall as the editor placed it, now a step outside that wall.
+  const { pxToEnu: at } = require("../lib/georef");
+  const curated = loadCurated().shuttle.find((s) => s.id === "stop_1jscj");
+  const stop = data.points.shuttle.find((s) => s.id === "stop_1jscj");
+  const [cx, cz] = at(curated.x, curated.y);
+  assert.ok(Math.hypot(stop.x - cx, stop.z - cz) < 6, "moved no further than the wall and a step");
+  assert.deepStrictEqual(Object.keys(stop).sort(), ["id", "name", "x", "z"]);
+  assert.strictEqual(stop.name, "Ronald McDonald House Shuttle");
+});
