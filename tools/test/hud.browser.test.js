@@ -69,6 +69,12 @@ test("the 3D page's controls around the scene", { skip: !PLAYWRIGHT && "set PLAY
     let c = await box(page, "#map-credit");
     assert.ok(c.left >= 0 && c.top >= 0 && c.right <= vw && c.bottom <= vh, `whole on screen ${JSON.stringify(c)}`);
     assert.ok(!hits(c, await box(page, "#hud")) && !hits(c, await box(page, "#joystick")), "clear of the menu and the joystick");
+    // along the inset map's lower edge, as a map's credit is: the corner is no taller for it
+    const canvas = await box(page, "#minimap-canvas");
+    const panel = await box(page, "#minimap-panel");
+    assert.ok(c.left >= panel.left && c.right <= panel.right && c.bottom <= panel.bottom && c.top > (canvas.top + canvas.bottom) / 2, `on the map's lower edge ${JSON.stringify([c, panel, canvas])}`);
+    assert.ok(c.bottom - c.top < 30, "one line");
+    assert.ok(!hits(c, await box(page, ".mm-bar")), "clear of the map's own buttons");
     assert.strictEqual(await onTop(page, "#map-credit a"), true, "and its link can be reached");
     assert.strictEqual(await page.locator("#hud .hud-attrib").count(), 0, "one credit, not a second one inside the menu");
 

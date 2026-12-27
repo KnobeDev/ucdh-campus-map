@@ -232,7 +232,7 @@
 
 <!-- Inset 2D map (minimap.js): a north-up top view that follows you. Lower left
      by default; Move sends it to the top right and back; Hide leaves only the
-     Show map button in that corner, with the map credit under it. The canvas is a visual aid: its content is
+     Show map button in that corner; the map credit is on the map or under that button. The canvas is a visual aid: its content is
      also given as text (location line, route steps, construction list).
      After #hud in source order on purpose: Tab reaches Menu and the h1 first
      (SC 2.4.3, 1.3.1); where it sits on screen is CSS. -->
@@ -253,8 +253,9 @@
   </div>
   <button id="minimap-show" type="button" hidden><span aria-hidden="true">🗺️</span>Show map</button>
   <!-- Whose data the scene and the inset map draw. Here, outside the menu's body (collapsed on a
-       phone) and outside the inset map's panel (hideable), so it is on screen whenever the map
-       is; in this corner because the captions, the joystick and the gauges already step around it.
+       phone) and outside the inset map's panel (hideable), so it is on screen whenever the scene
+       is: along the inset map's lower edge, or under the Show map button (styles.css). In this
+       corner because the captions, the joystick and the gauges already step around it.
        Plain HTML that no script writes or removes (tools/test/site-3d.test.js). -->
   <p id="map-credit" class="map-credit">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
 </aside>

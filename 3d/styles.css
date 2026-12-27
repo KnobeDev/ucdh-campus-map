@@ -169,20 +169,26 @@ main { position: fixed; inset: 0; }
 #minimap { display: flex; flex-direction: column; align-items: flex-start; }
 #minimap.corner-bottom-left { left: 12px; bottom: 12px; }
 #minimap.corner-top-right { right: 12px; top: 12px; align-items: flex-end; }
-/* The map credit (OpenStreetMap), under the inset map or its Show map button: always on screen
-   with the scene. On its own small plate, because the scene is behind it: --text on --panel is
-   7:1 or better in both themes whatever is behind. The link's ring stays on the plate (3px ring
-   + 1px offset inside 0.3rem of padding), where the panel's gold holds 3:1. */
-.map-credit { box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); margin: 4px 0 0; padding: 0.3rem 0.5rem;
+/* The map credit (OpenStreetMap): always on screen with the scene. With the inset map shown it
+   lies along the map's lower edge, as a map's credit does, so the corner is no taller than the
+   map (the joystick, the captions and the menu step around that corner, and with large text
+   there was no room left for the joystick with the credit under the map). With the map hidden
+   it sits under the Show map button. On its own small plate: --text on --panel is 7:1 or better
+   in both themes whatever is behind. The link's ring stays on the plate (3px ring + 1px offset
+   inside 0.3rem of padding), where the panel's gold holds 3:1. */
+.map-credit { box-sizing: border-box; position: absolute; right: 1px; bottom: 1px; /* tucked into the panel's lower right corner */
+  width: max-content; max-width: calc(var(--mm-size) + 0.8rem); margin: 0; padding: 0.3rem 0.4rem;
   font-size: 0.72rem; line-height: 1.3; color: var(--text); background: var(--panel);
-  border: 1px solid var(--panel-border); border-radius: 0.5rem; }
+  border: solid var(--panel-border); border-width: 1px 0 0 1px; border-radius: 0.5rem 0 calc(0.75rem - 1px) 0; }
+#minimap-panel[hidden] ~ .map-credit { position: static; max-width: calc(100vw - 24px); margin-top: 4px; padding: 0.3rem 0.5rem;
+  border-width: 1px; border-radius: 0.5rem; }
 .map-credit a:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; border-radius: 3px; }
 /* max-height: opened by choice on a window shorter than itself, it scrolls inside itself and
-   never runs off the top of the screen (SC 1.4.10); 4.5rem is its padding, the credit under it
-   and the 12px kept from each edge. */
+   never runs off the top of the screen (SC 1.4.10); 2.5rem is its padding and border and the
+   12px kept from each edge. */
 #minimap-panel { width: var(--mm-size); padding: 0.4rem; background: var(--panel); border: 1px solid var(--panel-border);
   border-radius: 0.75rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
-  max-height: calc(100vh - 4.5rem); max-height: calc(100dvh - 4.5rem); overflow-y: auto; }
+  max-height: calc(100vh - 2.5rem); max-height: calc(100dvh - 2.5rem); overflow-y: auto; }
 /* Two fixed rows (title + scale, then controls) so nothing wraps raggedly at any width. */
 .mm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; margin: 0 0.2rem 0.3rem; }
 .mm-title { margin: 0; font-size: 0.9rem; }

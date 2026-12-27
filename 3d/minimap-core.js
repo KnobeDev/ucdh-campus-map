@@ -12,7 +12,7 @@ export const DEFAULT_ZOOM = 1;
 export const NARROW_PX = 700;
 export const CORNERS = ["bottom-left", "top-right"];
 /** Below this viewport height the inset map starts as its Show map button: the Menu row ends
- *  64 px down and the map, at its smallest, is about 250 px tall with its buttons and credit, so
+ *  64 px down and the map, at its smallest, is about 250 px tall with its buttons, so
  *  on a shorter window (a desktop at 400% zoom is 256 to 270 px tall) it would lie over Menu. */
 export const SHORT_PX = 340;
 
