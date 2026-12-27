@@ -310,6 +310,35 @@ test("the 2D page's accessibility", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODUL
     await page.close();
   });
 
+  await t.test("directions: a car park's card starts and ends a walk, as a building's does", async () => {
+    const page = await open();
+    await page.locator(".sb-section-toggle", { hasText: "Parking" }).click();
+    await page.locator(".sb-list-item[data-code=P3]").click();
+    await page.waitForSelector(".sb-detail");
+    await page.getByRole("button", { name: /Directions to here/ }).click();
+    const to = page.getByRole("button", { name: /^To\b/ });
+    assert.match(await to.textContent(), /P3 · Parking 3/, "the To field reads the car park");
+    assert.ok(await page.locator(".map-wrap svg text", { hasText: /^B$/ }).count() >= 1, "and its pin is on the map");
+    await page.getByRole("button", { name: /^From\b/ }).click();
+    await page.keyboard.type("Parking 1");
+    await page.locator(".sb-route-option").first().click();
+    await page.getByRole("button", { name: "Get directions" }).click();
+    await page.waitForSelector(".sb-steps, .sb-route-problem");
+    assert.strictEqual(await page.locator(".sb-route-problem").count(), 0, "a route is found");
+    assert.ok(await page.locator("ol.sb-steps li").count() >= 2);
+
+    // and from the card: Directions from here fills From
+    await page.getByRole("tab", { name: "Find a place" }).click();
+    await page.locator(".sb-list-item[data-code=P4]").click();
+    await page.waitForSelector(".sb-detail");
+    await page.getByRole("button", { name: /Directions from here/ }).click();
+    assert.match(await page.getByRole("button", { name: /^From\b/ }).textContent(), /P4 · Parking 4/, "the From field reads the car park");
+    await page.getByRole("button", { name: "Get directions" }).click();
+    await page.waitForSelector(".sb-steps, .sb-route-problem");
+    assert.strictEqual(await page.locator(".sb-route-problem").count(), 0, "a route is found from it too");
+    await page.close();
+  });
+
   await t.test("map: named as an image that points to the list, and moved and zoomed without a mouse", async () => {
     const page = await open();
     const svg = page.locator(".map-wrap svg").first();
