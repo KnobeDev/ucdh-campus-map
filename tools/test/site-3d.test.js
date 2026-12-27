@@ -252,3 +252,14 @@ test("the voice button tells the truth where nothing can speak", () => {
   assert.match(speech, /get supported\(\) \{ return engine === "piper" \? \(typeof WebAssembly === "object" \|\| nativeVoice\) : nativeVoice; \}/);
   assert.match(read("3d/main.js"), /speech\.enabled && speech\.supported \? "The voice reads buildings aloud/);
 });
+
+// A tab, a bookmark, a shared link and a screen reader's first words carry the title, not the page.
+test("both pages' titles say the map is unofficial, and neither calls it a test build", () => {
+  const title = (file) => /<title>([^<]*)<\/title>/.exec(read(file))[1];
+  for (const file of ["3d/index.html", "index.html"]) {
+    assert.match(title(file), /\bunofficial\b/i, `${file}: ${title(file)}`);
+    assert.doesNotMatch(title(file), /\b(test|preview|beta|official map)\b/i, `${file}: ${title(file)}`);
+    assert.match(title(file), /^UC Davis Health\b.*\bMap\b/, `${file}: ${title(file)}`);
+  }
+  assert.match(title("3d/index.html"), /\b3D\b/);
+});
