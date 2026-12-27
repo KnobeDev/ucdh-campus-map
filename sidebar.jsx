@@ -705,10 +705,12 @@ function RouteField({ label, value, onChange, accent, placeholder, kind = "to" }
   const close = () => { setOpen(false); setQ(""); requestAnimationFrame(() => button.current?.focus()); };
 
   const items = useMemo(() => {
+    const byCode = (a, b) => a.code.localeCompare(b.code);
     if (kind === "from") {
       // Arrival points: parking lots, shuttle stops, points of interest
       const parking = window.BUILDINGS
         .filter(b => b.cat === "parking")
+        .sort(byCode)
         .map(b => ({ id: `B_${b.code}`, label: `${b.code} · ${b.name}`, group: "Parking" }));
       const shuttles = (window.SHUTTLE_STOPS || [])
         .map(s => ({ id: `S_${s.id}`, label: `Shuttle stop · ${s.name}`, group: "Shuttle" }));
@@ -718,11 +720,13 @@ function RouteField({ label, value, onChange, accent, placeholder, kind = "to" }
         .map(p => ({ id: `POI_${p.id}`, label: `${p.name || "Point of interest"}`, group: "POI" }));
       return [...parking, ...shuttles, ...buses, ...pois];
     }
-    // Destinations: all buildings
-    return window.BUILDINGS.map(b => ({ id: `B_${b.code}`, label: `${b.code} · ${b.name}` }));
+    // Destinations: all buildings, by letter code as the Buildings A–Z list is
+    return [...window.BUILDINGS].sort(byCode).map(b => ({ id: `B_${b.code}`, label: `${b.code} · ${b.name}` }));
   }, [kind, window.POIS, window.SHUTTLE_STOPS, window.BUILDINGS]);
 
-  const filtered = q ? items.filter(it => it.label.toLowerCase().includes(q.toLowerCase())).slice(0, 8) : items.slice(0, 12);
+  // The whole list, or every match: it scrolls in its own box (styles.css, .sb-route-options).
+  // Cut to its first few with nothing said, it read as complete: no bus stop, no Emergency Room Entrance.
+  const filtered = q ? items.filter(it => it.label.toLowerCase().includes(q.toLowerCase())) : items;
 
   // Resolve the chip label across ALL possible sources (buildings, parking, shuttles,
   // buses, POIs) — not just `items`. Otherwise "Directions from here" on a building
