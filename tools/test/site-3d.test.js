@@ -283,3 +283,54 @@ test("the view and theme buttons name what they do next and carry no pressed sta
   assert.match(main, /over \? "Walk" : "Overhead view"/);
   assert.match(main, /dark \? "Light mode" : "Dark mode"/);
 });
+
+// ---- colours that sit on the scene, not on a panel ----
+
+const THEME = pathToFileURL(path.join(ROOT, "3d", "theme.js")).href;
+const lum = (hex) => {
+  const n = typeof hex === "number" ? hex : parseInt(hex.replace("#", ""), 16);
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+/** The stylesheet's tokens for a theme: the :root block, with the dark block's values over it. */
+function tokens(css, theme) {
+  const block = (re) => Object.fromEntries([...(re.exec(css)?.[1] || "").matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const light = block(/:root\s*\{([^}]*)\}/);
+  return theme === "dark" ? { ...light, ...block(/:root\[data-theme="dark"\]\s*\{([^}]*)\}/) } : light;
+}
+const declarations = (css, selector) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  .filter((r) => r[1].split(",").some((s) => s.trim() === selector)).map((r) => r[2]).join(";");
+
+// Show map stands alone on the 3D scene once the inset map is hidden, so its focus ring is drawn
+// over streets and lawn: the panel's gold ring was 1.7:1 over a street in the light theme.
+test("the Show map button's focus ring holds 3:1 over the scene, with a halo of a known colour inside it", async () => {
+  const { PALETTES } = await import(THEME);
+  const css = read("3d/styles.css");
+  const rule = declarations(css, "#minimap-show:focus-visible");
+  assert.match(rule, /outline-color:\s*var\(--focus-canvas\)/, rule);
+  assert.match(rule, /box-shadow:\s*0 0 0 2px var\(--panel-solid\)/, "the 2 px gap between the button and its ring is filled");
+  for (const theme of ["light", "dark"]) {
+    const t = tokens(css, theme);
+    const pal = PALETTES[theme];
+    for (const [name, hex] of [["ground", pal.ground], ["sky", pal.sky], ...Object.entries(pal.surfaces)]) {
+      assert.ok(contrast(t["--focus-canvas"], hex) >= 3, `${theme}: ring on ${name} ${contrast(t["--focus-canvas"], hex).toFixed(2)}`);
+    }
+    assert.ok(contrast(t["--focus-canvas"], t["--panel-solid"]) >= 3, `${theme}: ring against its halo`);
+  }
+});
+
+// The door's card was 92% opaque over the full-screen loading line, whose words showed through
+// across the Start exploring button.
+test("the door's card is opaque, and its text and controls keep their contrast on it", () => {
+  const css = read("3d/styles.css");
+  assert.match(declarations(css, ".lobby-card"), /background:\s*var\(--panel-solid\)/);
+  for (const theme of ["light", "dark"]) {
+    const t = tokens(css, theme);
+    assert.match(t["--panel-solid"], /^#[0-9a-f]{6}$/i, `${theme}: a solid colour, no alpha`);
+    assert.ok(contrast(t["--text"], t["--panel-solid"]) >= 7, `${theme}: text`);
+    assert.ok(contrast(t["--muted"], t["--panel-solid"]) >= 4.5, `${theme}: muted text`);
+    assert.ok(contrast(t["--accent"], t["--panel-solid"]) >= 3, `${theme}: button and border`);
+    assert.ok(contrast(t["--focus"], t["--panel-solid"]) >= 3, `${theme}: focus ring`);
+  }
+});
