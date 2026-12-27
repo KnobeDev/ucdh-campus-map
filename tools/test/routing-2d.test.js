@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 
-const { loadSiteMap, solid, lengthInside, ringsOf, inRing } = require("./map2d-harness.js");
+const { loadSiteMap, solid, lengthInside, ringsOf, inRing, turnsOf } = require("./map2d-harness.js");
 
 const { win, built } = loadSiteMap();
 const B = win.BUILDINGS;
@@ -104,6 +104,34 @@ test("a walk is still the length of a walk with the car parks and the neighbours
   const far = ratios.filter((r) => r.ratio > 2.5 && r.ft > 600);
   assert.ok(far.length <= ratios.length * 0.02, `${far.length} of ${ratios.length} go far round, e.g. ${far.slice(0, 5).map((r) => `${r.pair} x${r.ratio.toFixed(1)}`).join(", ")}`);
   for (const r of ratios) assert.ok(r.ft < 12000, `${r.pair}: ${r.ft} ft`);
+});
+
+test("step by step: a turn is said where the walker turns, never for a slight bend, and the distances add up", () => {
+  const TURN = 30; // degrees: less than this is straight on
+  let doublingBack = 0;
+  for (const [from, to, r] of allRoutes()) {
+    const points = Array.from(r.points);
+    const steps = Array.from(r.steps);
+    const turns = turnsOf(points);
+    assert.match(steps[0].text, /^Start at /, `${from} to ${to}`);
+    assert.match(steps[steps.length - 1].text, /^Arrive at /, `${from} to ${to}`);
+    const said = steps.slice(1, -1);
+    const real = turns.filter((t) => Math.abs(t) >= TURN);
+    assert.strictEqual(said.length, real.length, `${from} to ${to}: ${said.length} turns said for bends of ${turns.map(Math.round).join(", ")} degrees`);
+    said.forEach((step, i) => assert.strictEqual(step.text, real[i] > 0 ? "Turn right" : "Turn left", `${from} to ${to}, step ${i + 2}`));
+    // Each step carries the distance walked after it, so together they are the whole walk.
+    const line = points.reduce((n, p, i) => (i ? n + Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) : 0), 0);
+    const told = steps.reduce((n, step) => n + (step.dist || 0), 0);
+    assert.ok(Math.abs(told - line) <= steps.length, `${from} to ${to}: the steps add up to ${Math.round(told)}, the line is ${Math.round(line)}`);
+    assert.ok(Math.abs(r.totalFt - line * FT) <= 3, `${from} to ${to}: the total is the length of the line drawn`);
+    if (turns.some((t) => Math.abs(t) > 150)) doublingBack++;
+  }
+  assert.strictEqual(doublingBack, 0, "no route turns back on itself");
+});
+
+test("step by step: Parking 3 to the MIND Institute is a handful of turns, not twenty", () => {
+  const r = win.buildRoute("B_P3", "B_V2");
+  assert.ok(r.steps.length >= 3 && r.steps.length <= 10, `${r.steps.length} steps: ${Array.from(r.steps).map((s) => s.text).join(" | ")}`);
 });
 
 test("a route is worked out quickly enough to wait for", () => {
