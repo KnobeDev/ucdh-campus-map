@@ -24,21 +24,39 @@ function CampusMap({
   // (the drag itself is over by then), so a pan that ends on a building does not open it.
   const draggedRef = useRef(false);
 
-  const onWheel = (e) => {
-    e.preventDefault();
+  // The view is kept over the map: its middle never leaves the drawing area, so the buttons
+  // and a drag stop at the map's edge instead of ending on an empty pane.
+  const keepInView = (v) => ({
+    ...v,
+    x: Math.min(W - v.w / 2, Math.max(-v.w / 2, v.x)),
+    y: Math.min(H - v.h / 2, Math.max(-v.h / 2, v.y)),
+  });
+
+  // The wheel zooms about the pointer. Listened for on the element itself, not through React:
+  // React's wheel listener is passive, so it could not stop the page scrolling under the map,
+  // and the browser logged an error for every notch.
+  useEffect(() => {
     const svg = svgRef.current;
-    const pt = svg.createSVGPoint();
-    pt.x = e.clientX; pt.y = e.clientY;
-    const cur = pt.matrixTransform(svg.getScreenCTM().inverse());
-    const scale = e.deltaY > 0 ? 1.15 : 1/1.15;
-    const newW = Math.max(300, Math.min(W*1.2, vb.w * scale));
-    const newH = newW * (H/W);
-    setVb({
-      x: cur.x - (cur.x - vb.x) * (newW/vb.w),
-      y: cur.y - (cur.y - vb.y) * (newH/vb.h),
-      w: newW, h: newH,
-    });
-  };
+    if (!svg) return undefined;
+    const onWheel = (e) => {
+      e.preventDefault();
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const cur = pt.matrixTransform(svg.getScreenCTM().inverse());
+      const scale = e.deltaY > 0 ? 1.15 : 1/1.15;
+      setVb(v => {
+        const newW = Math.max(300, Math.min(W*1.2, v.w * scale));
+        const newH = newW * (H/W);
+        return keepInView({
+          x: cur.x - (cur.x - v.x) * (newW/v.w),
+          y: cur.y - (cur.y - v.y) * (newH/v.h),
+          w: newW, h: newH,
+        });
+      });
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, []);
   // Dragging the map: pointer events, so a finger or a pen pans it as a mouse does. One
   // pointer at a time (the first that went down); a second finger is ignored.
   const onPointerDown = (e) => {
@@ -55,12 +73,12 @@ function CampusMap({
     const dx = (e.clientX - d.sx) * d.kx;
     const dy = (e.clientY - d.sy) * d.ky;
     if (Math.abs(dx)+Math.abs(dy) > 4) { d.moved = true; draggedRef.current = true; }
-    setVb(v => ({...v, x: d.vx - dx, y: d.vy - dy }));
+    setVb(v => keepInView({...v, x: d.vx - dx, y: d.vy - dy }));
   };
   const onPointerUp = () => { dragRef.current = null; };
 
   // The same move without dragging: a quarter of the view per press (the buttons below).
-  const pan = (dx, dy) => setVb(v => ({ ...v, x: v.x + dx * v.w / 4, y: v.y + dy * v.h / 4 }));
+  const pan = (dx, dy) => setVb(v => keepInView({ ...v, x: v.x + dx * v.w / 4, y: v.y + dy * v.h / 4 }));
 
   const reset = () => setVb({ x:0, y:0, w:W, h:H });
   const zoom = (f) => {
@@ -112,7 +130,6 @@ function CampusMap({
         aria-label={editMode ? undefined : mapLabel}
         viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
         preserveAspectRatio="xMidYMid meet"
-        onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

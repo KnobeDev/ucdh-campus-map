@@ -128,9 +128,10 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
       const fire = (type, cx, cy) => svg.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 3, pointerType: "touch", isPrimary: true, button: 0, clientX: cx, clientY: cy }));
       fire("pointerdown", x, y); fire("pointermove", x + 4000, y + 4000); fire("pointerup", x + 4000, y + 4000);
     }, [box.x + box.width / 2, box.y + box.height / 2]);
+    await page.waitForFunction(() => Number(document.querySelector(".map-wrap svg").getAttribute("viewBox").split(" ")[0]) < 0); // drawn a frame later
     const dragged = await centre();
     assert.ok(inView(dragged), `a long drag: the middle of the view is at ${dragged.map(Math.round)}`);
-    assert.ok(dragged[0] < 1 && dragged[1] < 1, "it stops at the map's corner");
+    assert.ok(dragged[0] < 1 && dragged[1] < 1, `it stops at the map's corner: ${dragged}`);
     await page.close();
   });
 });
