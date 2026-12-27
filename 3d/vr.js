@@ -15,7 +15,7 @@
 // Leaving VR puts the flat view back as it was: the camera on its carrier with its own lens,
 // the overhead view where it was.
 import * as THREE from "./lib/three.module.js";
-import { EYE } from "./world.js?v=8";
+import { EYE } from "./world.js?v=9";
 import { FLY, flyStep } from "./vr-math.js?v=1";
 import { createVrControls } from "./vr-controls.js?v=1";
 

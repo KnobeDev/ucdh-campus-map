@@ -9,8 +9,8 @@
 // Construction zones are cut exactly as the 2D router cuts them: a zone is
 // active until its endDate has passed (edit-store.jsx), and any edge that
 // touches an active zone is removed.
-import { campusToday } from "./caution-core.js?v=1";
-import { drumRing } from "./design-core.js?v=2";
+import { campusToday } from "./caution-core.js?v=2";
+import { drumRing } from "./design-core.js?v=3";
 import { lineLength, pointAlong } from "./polyline-core.js?v=1";
 
 // Walking cost per metre by surface. Footways are the heroes; a street with no

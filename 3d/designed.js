@@ -15,7 +15,7 @@
 import * as THREE from "./lib/three.module.js";
 import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
 import { extrudedRing, flatPatch } from "./geometry.js?v=7";
-import { roofLayout, centroidOf, inRing } from "./design-core.js?v=2";
+import { roofLayout, centroidOf, inRing } from "./design-core.js?v=3";
 
 const STOREY = 4.2; // metres: matches the data's hospital storey (tools/lib/heights.js)
 const PLANT_H = 5.5; // rooftop plant room

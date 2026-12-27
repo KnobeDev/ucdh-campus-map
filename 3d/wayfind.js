@@ -6,9 +6,9 @@
 // guidance. The decisions live in wayfind-core.js; this file presents them.
 import * as THREE from "./lib/three.module.js";
 import { ribbonGeometry } from "./ground.js?v=8";
-import { route, describeLegs, nearestStandPoint } from "./route-core.js?v=3";
+import { route, describeLegs, nearestStandPoint } from "./route-core.js?v=4";
 import { labelSprite } from "./labels.js?v=6";
-import { legFor, arrived, milestoneDue, settleLeg, walkMinutes, resolveDue, standInWords, ARRIVE_OUT } from "./wayfind-core.js?v=2";
+import { legFor, arrived, milestoneDue, settleLeg, walkMinutes, resolveDue, standInWords, ARRIVE_OUT } from "./wayfind-core.js?v=3";
 
 const REROUTE_EVERY = 0.7; // seconds
 const RIBBON_W = 1.2;

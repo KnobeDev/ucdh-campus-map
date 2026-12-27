@@ -6,7 +6,7 @@
 //
 // It never touches the voice: spoken messages go on as before. The switch is kept for the
 // visit only: nothing is written to the browser's storage.
-import { createGuide, GUIDE_AHEAD_M } from "./guide-core.js?v=1";
+import { createGuide, GUIDE_AHEAD_M } from "./guide-core.js?v=2";
 
 const TONE_HZ = 660; // below sonar's 880, so the two are told apart by ear
 const HEARD_TO_M = 40; // fades with distance: full at 10 feet, where it always is

@@ -136,7 +136,7 @@ test("guided routes and the guiding sound", { skip: !PLAYWRIGHT && "set PLAYWRIG
     // Set down at the chosen start, the walker faces along the route with a level look.
     const facing = await page.evaluate(async () => {
       const { player, wayfinder, world } = window.__ucd3d;
-      const { headingAlong } = await import("./guide-core.js?v=1");
+      const { headingAlong } = await import("./guide-core.js?v=2");
       const p = player.object.position;
       const want = headingAlong(wayfinder.routePoints(), p.x, p.z);
       return { off: Math.abs(Math.atan2(Math.sin(player.object.rotation.y - want), Math.cos(player.object.rotation.y - want))), pitch: world.camera.parent.rotation.x };

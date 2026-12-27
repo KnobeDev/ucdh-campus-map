@@ -1,6 +1,6 @@
 // Where things stand on a designed building's roof (tools/lib/designs.js says
 // which buildings have a design). Pure: no three.js, so the node tests check it.
-import { formatUntilDate } from "./caution-core.js?v=1";
+import { formatUntilDate } from "./caution-core.js?v=2";
 
 /**
  * What identify says about a building site, after its floors: that it is one,

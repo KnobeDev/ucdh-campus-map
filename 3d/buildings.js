@@ -13,8 +13,8 @@
 // add a BoxGeometry (uv layout differs) to either.
 import * as THREE from "./lib/three.module.js";
 import { flatPatch, extrudedRing, mergeBuckets } from "./geometry.js?v=7";
-import { buildDesigned } from "./designed.js?v=6";
-import { drumRing } from "./design-core.js?v=2";
+import { buildDesigned } from "./designed.js?v=7";
+import { drumRing } from "./design-core.js?v=3";
 
 const CELL = 60; // metres, spatial hash cell
 const FLAT_Y = 0.05; // ground patches: above lawn (0.03), below walkways (0.07)

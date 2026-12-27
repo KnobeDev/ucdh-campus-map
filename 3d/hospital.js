@@ -25,12 +25,12 @@
 import * as THREE from "./lib/three.module.js";
 import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
 import { flatPatch, extrudedRing } from "./geometry.js?v=7";
-import { pointInPolygon } from "./buildings.js?v=13";
+import { pointInPolygon } from "./buildings.js?v=14";
 import { labelSprite } from "./labels.js?v=6";
-import { WALL_T, wallSegments, walkable, routeIndoor, exitSpot, openHeading } from "./interior-core.js?v=4";
-import { liftToward, liftReaches } from "./wayfind-core.js?v=2";
+import { WALL_T, wallSegments, walkable, routeIndoor, exitSpot, openHeading } from "./interior-core.js?v=5";
+import { liftToward, liftReaches } from "./wayfind-core.js?v=3";
 import { landingSpot, DOOR_STEP } from "./door-core.js?v=1";
-import { pattern, padTexture, DAY_EMISSIVE } from "./designed.js?v=6";
+import { pattern, padTexture, DAY_EMISSIVE } from "./designed.js?v=7";
 
 const CORE = 3.0; // elevator core footprint, metres: one grid cell (interior-core CELL)
 const AWNING_H = 4.6; // metres: an entrance canopy's underside
