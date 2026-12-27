@@ -415,3 +415,24 @@ test("a Medical Center door is in the wall on the 2D map, where the 3D map has i
   const out = siteCampusData({ ...FULL, points: { ...FULL.points, entrances: [...FULL.points.entrances, other] } });
   assert.deepStrictEqual(out.points.entrances.find((e) => e.id === "ent_other"), other);
 });
+
+test("a raised car park is marked solid for the router, a surface lot and a marker are not", () => {
+  const solid = MAP.buildings.filter((b) => b.solid).map((b) => b.code).sort();
+  const raised = LISTED.filter((b) => b.footprints.some((f) => f.geomSource === "osm" && f.height > 0)).map((b) => b.code).sort();
+  assert.deepStrictEqual(solid, raised);
+  for (const code of ["P1", "P2", "P3", "P4", "P5", "P6"]) assert.ok(solid.includes(code), `${code} is a parking structure`);
+  const p7 = MAP.buildings.find((b) => b.code === "P7");
+  assert.ok(!p7.marker && !("solid" in p7), "Parking 7 is a surface lot: its outline is drawn, and walked across");
+  for (const b of MAP.buildings.filter((x) => x.marker)) assert.ok(!("solid" in b), `${b.code} is a marker`);
+});
+
+test("the neighbourhood's buildings reach the router: every outline that touches the drawing area, in its frame", () => {
+  const inFrame = ([x, y]) => x >= 0 && x <= BASE.frame.w && y >= 0 && y <= BASE.frame.h;
+  const want = DATA.context.filter((c) => c.ring && c.ring.length >= 3)
+    .map((c) => c.ring.map(([x, z]) => P.toPx(x, z).map(round1)))
+    .filter((ring) => ring.some(inFrame));
+  assert.ok(want.length > 100 && want.length < DATA.context.length, String(want.length));
+  assert.deepStrictEqual(BUILT.contextRings, want);
+  // Handed a file without any, it gives none rather than failing.
+  assert.deepStrictEqual(SiteData.siteEdits({ ...DATA, context: undefined }, BASE).contextRings, []);
+});

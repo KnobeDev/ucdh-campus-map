@@ -6,7 +6,7 @@ const assert = require("node:assert");
 
 const { loadSiteMap, solid, lengthInside, ringsOf, inRing } = require("./map2d-harness.js");
 
-const { win } = loadSiteMap();
+const { win, built } = loadSiteMap();
 const B = win.BUILDINGS;
 const FT = win.MAP_SCALE.ftPerPx;
 /** Further than this inside a building is through it, not a brush with a corner. */
@@ -69,6 +69,41 @@ test("no route uses a building's centre as a way through, and every place is sti
     assert.ok(r && r.totalFt > 0, `${from} to ${to}: no route`);
     assert.strictEqual(centresOnTheWay(r), "", `${from} to ${to} passes through a building's centre`);
   }
+});
+
+test("a route goes round a parking structure and round a neighbour's building; a flat car park is open ground", () => {
+  const parking = Array.from(B).filter((b) => b.cat === "parking" && !b.marker);
+  const structures = parking.filter((b) => b.solid).map((b) => solid(b.code, ringsOf(b)));
+  const flat = parking.filter((b) => !b.solid).map((b) => solid(b.code, ringsOf(b)));
+  assert.deepStrictEqual(structures.map((s) => s.code).sort(), ["P1", "P2", "P3", "P4", "P5", "P6"], "the six raised car parks");
+  assert.deepStrictEqual(flat.map((s) => s.code), ["P7"], "and the one surface lot");
+  const neighbours = (built.contextRings || []).map((ring, i) => solid(`neighbour ${i}`, [ring]));
+  assert.ok(neighbours.length > 100, `the neighbourhood's buildings reach the router (${neighbours.length})`);
+
+  let acrossTheLot = 0;
+  for (const [from, to, r] of allRoutes()) {
+    const ends = new Set([from.slice(2), to.slice(2)]); // a walk may start or end inside its own car park
+    assert.deepStrictEqual(feetInside(r, structures, ends), [], `${from} to ${to} goes through a parking structure`);
+    assert.deepStrictEqual(feetInside(r, CAMPUS, ends), [], `${from} to ${to} goes through a building`);
+    assert.deepStrictEqual(feetInside(r, neighbours, new Set()), [], `${from} to ${to} goes through a neighbour's building`);
+    if (feetInside(r, flat, ends).length) acrossTheLot++;
+  }
+  assert.ok(acrossTheLot > 0, "some walks still cross Parking 7's surface lot");
+});
+
+test("a walk is still the length of a walk with the car parks and the neighbours in the way", () => {
+  const centre = (code) => win.buildingCentroid(B.find((b) => b.code === code));
+  const ratios = allRoutes().filter(([from]) => from.startsWith("B_")).map(([from, to, r]) => {
+    const a = centre(from.slice(2)), b = centre(to.slice(2));
+    return { pair: `${from} to ${to}`, ratio: r.totalFt / Math.max(1, Math.hypot(a.cx - b.cx, a.cy - b.cy) * FT), ft: r.totalFt };
+  });
+  const sorted = ratios.map((r) => r.ratio).sort((p, q) => p - q);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  assert.ok(median < 1.3, `the typical walk is near the straight line (median ${median.toFixed(2)})`);
+  // The walks that go furthest round are the ones to a building on the far side of a long block.
+  const far = ratios.filter((r) => r.ratio > 2.5 && r.ft > 600);
+  assert.ok(far.length <= ratios.length * 0.02, `${far.length} of ${ratios.length} go far round, e.g. ${far.slice(0, 5).map((r) => `${r.pair} x${r.ratio.toFixed(1)}`).join(", ")}`);
+  for (const r of ratios) assert.ok(r.ft < 12000, `${r.pair}: ${r.ft} ft`);
 });
 
 test("a route is worked out quickly enough to wait for", () => {
