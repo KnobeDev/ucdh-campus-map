@@ -25,6 +25,7 @@ const { resolveHeight, FLOOR_H } = require("./lib/heights");
 const { registerHospital, topFloorOver, helipadsOn } = require("./lib/floorplan");
 const { markUnderConstruction, dropPlaceholders, fenceDesignedSites } = require("./lib/construction-cover");
 const { withDesign } = require("./lib/designs");
+const { dropNestedShells, clearOfSolids } = require("./lib/solids");
 const { centroid, area, contains, cleanRing, roundRing, round } = require("./lib/geom");
 
 const ROOT = path.join(__dirname, "..");
@@ -111,6 +112,8 @@ function buildBuildingRecords(curatedEnu, matchResults, curated) {
       footprints.push(shellOf(r.match, cur, r.code));
     }
     for (const a of r.annexes) footprints.push(shellOf(a, cur, r.code));
+    // An outline wholly inside another of this building's, and no taller, is the same solid twice.
+    footprints.splice(0, footprints.length, ...dropNestedShells(footprints));
     if (!footprints.length) {
       // No usable OSM geometry — extrude the hand-traced schematic polygon.
       const h = resolveHeight({ code: r.code, cat: cur.cat });
@@ -237,6 +240,9 @@ function buildPointFeatures(curated) {
     crosswalks: curated.crosswalks.map((c) => ({ id: c.id, ...pxPt(c) })),
   };
 }
+
+/** A shuttle stop placed a few metres inside a building's outline is put just outside its wall. */
+const stopsOutsideBuildings = (points, buildings) => ({ ...points, shuttle: clearOfSolids(points.shuttle, buildings) });
 
 function buildGraph(curated) {
   const nodes = {};
@@ -470,7 +476,7 @@ function main() {
     context: contextBuildings(unclaimed),
     paths: buildPaths(osm),
     areas: buildAreas(osm),
-    points: buildPointFeatures(curated),
+    points: stopsOutsideBuildings(buildPointFeatures(curated), covered.buildings),
     graph: buildGraph(curated),
     // a designed site's fence follows its OSM outline (lib/construction-cover.js)
     construction: fenceDesignedSites(covered.buildings, covered.zones),
