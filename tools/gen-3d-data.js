@@ -131,13 +131,26 @@ function buildBuildingRecords(curatedEnu, matchResults, curated) {
       entryNode: curated.buildingEntry[r.code] || null,
       departments: deptsByBuilding.get(r.code) || [],
       match: { status: r.status, reason: r.reason, osmName: r.match ? r.match.name : null },
-      // A decided footprint stands tens of metres from its schematic box: its name and its
-      // Guide me target go on the building. Every other building stays where the 2D map has it.
-      center: pt(r.evidence === "decision" ? pointInside(r.match.ring) : cur.center),
+      // Its name, its Guide me target and its maps pin go on the building.
+      center: pt(centreOnOutline(cur.center, footprints)),
       pxCenter: { x: round(cur.x + (cur.w || 0) / 2, 1), y: round(cur.y + (cur.h || 0) / 2, 1) },
       footprints,
     };
   });
+}
+
+/**
+ * Where a building's name, its Guide me target and its maps pin go. The schematic box's centre
+ * while that is on one of the building's OpenStreetMap outlines; a point inside the largest of
+ * them when it is not: a box can stand tens of metres from the building it names (a decided
+ * footprint, the Rehabilitation Hospital, the Broadway Building, whose box is across Broadway),
+ * or in the building next door. A building with no OpenStreetMap outline stays where the 2D
+ * map has it.
+ */
+function centreOnOutline(center, footprints) {
+  const osm = footprints.filter((f) => f.geomSource === "osm");
+  if (!osm.length || osm.some((f) => contains(f.ring, center))) return center;
+  return pointInside(osm.reduce((a, b) => (area(b.ring) > area(a.ring) ? b : a)).ring);
 }
 
 /** A point inside the outline: its centroid, or (an L or U shape's centroid can fall outside)
