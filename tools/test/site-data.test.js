@@ -398,3 +398,20 @@ test("applied(): the map took the site data only if every record is a site recor
   assert.strictEqual(SiteData.applied(BUILT, MAP.buildings.map((b, i) => (i === 0 ? { ...b, code: "OTHER" } : b))), false);
   assert.strictEqual(SiteData.applied(BUILT, null), false);
 });
+
+test("a Medical Center door is in the wall on the 2D map, where the 3D map has it", () => {
+  // The Main Entrance was drawn 13.7 m inside the building, 17.9 m from the door the 3D map uses.
+  const doors = new Map(FULL.hospital.entrances.map((e) => [e.id, e]));
+  assert.ok(FULL.points.entrances.length >= 2 && FULL.points.entrances.every((e) => doors.has(e.id)), "every curated entrance is a Medical Center door");
+  for (const e of DATA.points.entrances) {
+    const door = doors.get(e.id);
+    assert.deepStrictEqual([e.x, e.z], [door.x, door.z], e.id);
+    assert.deepStrictEqual(Object.keys(e).sort(), ["accessible", "building", "id", "label", "x", "z"], "nothing else of the 3D door's record");
+    assert.deepStrictEqual([BUILT.edits.entrances[e.id].x, BUILT.edits.entrances[e.id].y], P.toPx(door.x, door.z).map(round1), e.id);
+  }
+  assert.deepStrictEqual(FULL.points.entrances.find((e) => e.id === "ent_c8g6z"), { id: "ent_c8g6z", label: "Medical Center Main Entrance", building: "T", accessible: true, x: -209.85, z: -269.27 }, "the full file keeps the editor's own place: the input is not modified");
+  // An entrance that is no Medical Center door stays where the editor put it.
+  const other = { id: "ent_other", label: "Side door", building: "B", accessible: false, x: 1, z: 2 };
+  const out = siteCampusData({ ...FULL, points: { ...FULL.points, entrances: [...FULL.points.entrances, other] } });
+  assert.deepStrictEqual(out.points.entrances.find((e) => e.id === "ent_other"), other);
+});
