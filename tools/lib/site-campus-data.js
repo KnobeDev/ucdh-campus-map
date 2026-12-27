@@ -16,7 +16,10 @@
 //     (meta.frame2d): plain north-up, one scale, fitted to the campus, owing nothing to the
 //     picture. Only the 3D scene's origin (meta.georef.enuOrigin) is kept, for "Open in Maps";
 //   - a place's saved share link (pois[].mapsLink) is dropped: both maps build a maps link
-//     from the place's name instead.
+//     from the place's name instead;
+//   - a Medical Center entrance (points.entrances, what the 2D map draws) is put where the
+//     3D map has that door (hospital.entrances: the editor's place moved into the wall the
+//     walker meets), so the 2D map does not draw a door metres inside the building.
 //
 // Everything else (streets, paths, lawns, stops, the walking graph, closures, the Medical
 // Center's floors, whose shapes are OpenStreetMap's) is passed through unchanged. Pure: the
@@ -81,15 +84,21 @@ function frameFor(buildings, data) {
 function siteCampusData(data) {
   const buildings = data.buildings.filter((b) => !isPlaceholder(b)).map(siteBuilding);
   const { georef, ...meta } = data.meta;
+  const doors = new Map(((data.hospital && data.hospital.entrances) || []).map((e) => [e.id, e]));
+  const inTheWall = (e) => (doors.has(e.id) ? { ...e, x: doors.get(e.id).x, z: doors.get(e.id).z } : e);
   const points = data.points
-    ? { ...data.points, pois: (data.points.pois || []).map(({ mapsLink, ...poi }) => poi) }
+    ? {
+        ...data.points,
+        pois: (data.points.pois || []).map(({ mapsLink, ...poi }) => poi),
+        ...(data.points.entrances ? { entrances: data.points.entrances.map(inTheWall) } : {}),
+      }
     : data.points;
   return {
     ...data,
     meta: {
       ...meta,
       georef: { enuOrigin: georef.enuOrigin },
-      frame2d: frameFor(buildings, data),
+      frame2d: frameFor(buildings, { ...data, points }),
       site: true,
       counts: {
         ...(data.meta.counts || {}),

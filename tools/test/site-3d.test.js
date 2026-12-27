@@ -81,8 +81,10 @@ test("site data: everything else is the full file's, untouched", () => {
     assert.deepStrictEqual(SITE[key], FULL[key], key);
   }
   for (const key of Object.keys(FULL.points)) {
-    if (key !== "pois") assert.deepStrictEqual(SITE.points[key], FULL.points[key], `points.${key}`);
+    if (key !== "pois" && key !== "entrances") assert.deepStrictEqual(SITE.points[key], FULL.points[key], `points.${key}`);
   }
+  // An entrance is the full file's but for its place: a Medical Center door's is the 3D map's (site-data.test.js).
+  assert.deepStrictEqual(SITE.points.entrances.map(({ x, z, ...e }) => e), FULL.points.entrances.map(({ x, z, ...e }) => e));
   assert.deepStrictEqual(Object.keys(SITE).sort(), Object.keys(FULL).sort());
   const { site, counts, georef, frame2d, ...meta } = SITE.meta;
   const { counts: fullCounts, georef: fullGeoref, ...fullMeta } = FULL.meta;
