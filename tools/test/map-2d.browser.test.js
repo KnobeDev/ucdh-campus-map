@@ -66,4 +66,23 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
     assert.ok(found.every((r) => /^Bus stop · Directions from here$/.test(r.sub)));
     await page.close();
   });
+
+  await t.test("a place's card: Nearby parking is the three car parks nearest the building, not nearest its corner", async () => {
+    const { page } = await open();
+    for (const code of ["T", "VC", "B"]) {
+      const want = await page.evaluate((c) => {
+        const mid = (b) => { const box = window.buildingBBox(b); return [box.x + box.w / 2, box.y + box.h / 2]; };
+        const here = mid(window.BUILDINGS.find((b) => b.code === c));
+        return window.BUILDINGS.filter((b) => b.cat === "parking")
+          .map((b) => ({ code: b.code, d: Math.hypot(mid(b)[0] - here[0], mid(b)[1] - here[1]) }))
+          .sort((a, b) => a.d - b.d).slice(0, 3).map((b) => b.code);
+      }, code);
+      await page.locator(`.sb-list-item[data-code=${code}]`).click();
+      await page.waitForSelector(".sb-detail");
+      const shown = await page.locator(".sb-detail .sb-deps .sb-link .sb-list-badge").allTextContents();
+      assert.deepStrictEqual(shown, want, `card ${code}`);
+      await page.getByRole("button", { name: "Back" }).click();
+    }
+    await page.close();
+  });
 });
