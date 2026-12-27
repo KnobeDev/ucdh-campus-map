@@ -18,6 +18,7 @@ import { DOOR_RADIUS_OUT, DOOR_RADIUS_IN, CELL_RADIUS } from "./hospital.js?v=23
 import { EYE } from "./world.js?v=8";
 import { clampStick, walkFromStick } from "./joystick-core.js?v=1";
 import { segmentClear, headYaw } from "./vr-math.js?v=1";
+import { blockedStep } from "./walk-core.js?v=1";
 
 const WALK_SPEED = 3.2;
 const DOOR_PASS = 3.0; // metres from a door's centre: the opening's half width plus the wall margin. Reach the wall here and you go through.
@@ -123,7 +124,9 @@ export function createPlayer(world, index, hospital, spawn, zoneAt = () => null)
     }
   }
 
-  function tryMove(nx, nz) {
+  /** walking: the step is a walker's own (keys, a stick), so outdoors a blocked one may feel
+   *  its way round a corner; a head's step in VR, or a pull from elsewhere, only slides. */
+  function tryMove(nx, nz, walking = false) {
     const { x, z } = yawObj.position;
     const ahead = passable(nx, nz);
     if (ahead && ahead.door) {
@@ -136,13 +139,15 @@ export function createPlayer(world, index, hospital, spawn, zoneAt = () => null)
       yawObj.position.z = nz;
       return;
     }
-    // Blocked. Slide along the obstacle where possible — and say so either way,
-    // ONCE: a walker who can't see the fence or wall needs to know why the room
-    // stopped getting closer.
-    if (passable(nx, z) === true) yawObj.position.x = nx;
-    else if (passable(x, nz) === true) yawObj.position.z = nz;
+    // Blocked. Slide along the obstacle where possible, or step round its corner
+    // (walk-core.js) — and say so, ONCE: a walker who can't see the fence or wall
+    // needs to know why the room stopped getting closer. A walker stepping round a
+    // wall's corner is on their way, so the wall is not called out; a fence always is.
+    const to = blockedStep(x, z, nx, nz, (px, pz) => passable(px, pz) === true, { sidestep: walking && state.floor === null });
+    yawObj.position.x = to.x;
+    yawObj.position.z = to.z;
     if (ahead.blocked === "zone") api.onZoneBlocked?.(ahead.zone);
-    else api.onBlocked?.();
+    else if (to.how !== "sidestep") api.onBlocked?.();
   }
 
   // --- input ---------------------------------------------------------------
@@ -421,7 +426,7 @@ export function createPlayer(world, index, hospital, spawn, zoneAt = () => null)
       const yaw = yawObj.rotation.y;
       const dx = (-Math.sin(yaw) * fwd + Math.cos(yaw) * strafe) * speed * dt;
       const dz = (-Math.cos(yaw) * fwd - Math.sin(yaw) * strafe) * speed * dt;
-      tryMove(yawObj.position.x + dx, yawObj.position.z + dz);
+      tryMove(yawObj.position.x + dx, yawObj.position.z + dz, true);
     }
     yawObj.position.y = floorY() + EYE;
 

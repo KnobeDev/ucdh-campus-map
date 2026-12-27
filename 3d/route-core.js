@@ -27,6 +27,7 @@ export const OBSTACLE_GRACE = 1;
 export const STRAIGHT_GRACE = 0.3;
 const ROUND_DEPTH = 3; // a walkway that clips a building by no more than this is walked round the wall
 const ROUND_OUT = 0.4; // ... this far out from it
+const CORNER_CUT = 0.1; // ... and round its corner, where the way round would cut one by more than this
 const OWN_DEPTH = 0.5; // metres inside a building's outline a route's end must be to be "in" it
 /** How far to the side of the mapped walkway the drawn line may run: half a wide footway. */
 export const SIDE_TOLERANCE = 1.5;
@@ -196,6 +197,29 @@ function nearestOnRing(ring, x, z) {
 }
 
 /**
+ * Where the straight line a-b cuts through a corner of the ring: that corner, ROUND_OUT outside
+ * it. null when the line stays out of the ring (to within CORNER_CUT).
+ */
+function cornerBetween(ring, a, b) {
+  const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1));
+  let deepest = null;
+  for (let q = 1; q < n; q++) {
+    const x = a[0] + ((b[0] - a[0]) * q) / n;
+    const z = a[1] + ((b[1] - a[1]) * q) / n;
+    const deep = depthInRing(ring, x, z);
+    if (deep > CORNER_CUT && (!deepest || deep > deepest.deep)) deepest = { x, z, deep };
+  }
+  if (!deepest) return null;
+  let corner = null;
+  for (const [vx, vz] of ring) {
+    const d = Math.hypot(vx - deepest.x, vz - deepest.z);
+    if (!corner || d < corner.d) corner = { x: vx, z: vz, d };
+  }
+  if (corner.d < 1e-6) return null;
+  return [corner.x + ((corner.x - deepest.x) / corner.d) * ROUND_OUT, corner.z + ((corner.z - deepest.z) / corner.d) * ROUND_OUT];
+}
+
+/**
  * A walkway mapped a little way inside a building (a passage through its corner, a drive along
  * its wall): the same walk taken round the outside of the wall, as points from a to b. null when
  * it runs too deep for that, or the way round is not clear.
@@ -211,11 +235,19 @@ function walkRound(graph, ringNo, ax, az, bx, bz) {
     const z = az + ((bz - az) * q) / n;
     const deep = depthInRing(ring, x, z);
     if (deep > ROUND_DEPTH) return null;
-    if (deep <= 1e-6) continue;
+    // Outside the wall the walk stays where it is mapped: left out, the next stretch would run
+    // straight from the last point pushed out to the far end, through the building's corner.
+    if (deep <= 1e-6) { pts.push([x, z]); continue; }
     const at = nearestOnRing(ring, x, z);
     pts.push([at.x + ((at.x - x) / deep) * ROUND_OUT, at.z + ((at.z - z) / deep) * ROUND_OUT]);
   }
   pts.push([bx, bz]);
+  // Two points pushed out from different walls have the building's corner between them: the
+  // walk goes round the corner, not through it.
+  for (let k = pts.length - 1; k > 0; k--) {
+    const corner = cornerBetween(ring, pts[k - 1], pts[k]);
+    if (corner) pts.splice(k, 0, corner);
+  }
   for (let k = 1; k < pts.length; k++) if (!lineIsClear(graph, pts[k - 1][0], pts[k - 1][1], pts[k][0], pts[k][1])) return null;
   return lineLength(pts) <= len * 2 + 6 ? pts : null;
 }
@@ -449,7 +481,7 @@ function turnCost(perRightAngle, dir, ux, uz) {
  * SIDE_TOLERANCE of every point dropped, clear of buildings and of fenced sites. Dropping a
  * point never makes a line longer.
  */
-function straightenLine(graph, pts, own) {
+function straightenLine(graph, pts, ownFrom, ownTo) {
   let line = pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 1e-6);
   if (line.length < 3) return line;
   // The slanted join: only with a walkway to join (more than the two end hops).
@@ -457,11 +489,13 @@ function straightenLine(graph, pts, own) {
   if (line.length > 3 && off > 0.05 && off <= JOIN_WITHIN) {
     const walk = line.slice(1, -1);
     const at = pointAlong(walk, Math.min(JOIN_AHEAD * off, JOIN_MAX));
-    if (at && lineIsClear(graph, line[0][0], line[0][1], at.x, at.z, own, STRAIGHT_GRACE)) {
+    if (at && lineIsClear(graph, line[0][0], line[0][1], at.x, at.z, ownFrom, STRAIGHT_GRACE)) {
       line = [line[0], [at.x, at.z], ...walk.slice(at.end ? walk.length : at.seg + 1), line[line.length - 1]];
     }
   }
   const out = [line[0]];
+  const last = line.length - 1;
+  const both = new Set([...ownFrom, ...ownTo]);
   let i = 0;
   while (i < line.length - 1) {
     let j = i + 1;
@@ -477,6 +511,9 @@ function straightenLine(graph, pts, own) {
         const t = Math.max(0, Math.min(1, ((line[m][0] - ax) * dx + (line[m][1] - az) * dz) / l2));
         within = Math.hypot(ax + dx * t - line[m][0], az + dz * t - line[m][1]) <= SIDE_TOLERANCE;
       }
+      // A route's own building is entered where the route starts or ends, nowhere else: the
+      // walker is stopped at its wall like any other, so no stretch between cuts its corner.
+      const own = i === 0 ? (k === last ? both : ownFrom) : k === last ? ownTo : null;
       if (!within || !lineIsClear(graph, ax, az, bx, bz, own, STRAIGHT_GRACE)) break;
       j = k;
     }
@@ -503,7 +540,11 @@ export function route(graph, from, to, opts = {}) {
   // Join the network where a straight line reaches it without crossing another building or a
   // fenced site. If that walkway is a stray piece that leads nowhere, join the main network
   // instead, where a straight line reaches it the same way; if none does, there is no route.
-  const own = new Set([...ringsHolding(graph.obstacles, from.x, from.z, from.code), ...ringsHolding(graph.obstacles, to.x, to.z, to.code)]);
+  const ownFrom = ringsHolding(graph.obstacles, from.x, from.z, from.code);
+  const ownTo = ringsHolding(graph.obstacles, to.x, to.z, to.code);
+  const own = new Set([...ownFrom, ...ownTo]);
+  own.from = ownFrom;
+  own.to = ownTo;
   const sFrom = snapToGraph(graph, from.x, from.z, { stepFree, code: from.code });
   const sTo = snapToGraph(graph, to.x, to.z, { stepFree, code: to.code });
   if (!sFrom || !sTo) return { ok: false, reason: "no path network nearby", pts: [], length: 0, legs: [] };
@@ -609,7 +650,7 @@ function routeBetween(graph, from, to, sFrom, sTo, own, { stepFree = false, stra
     }
   }
   const mapped = [[from.x, from.z], ...found.ids.map(pos), [to.x, to.z]];
-  let pts = straighten ? straightenLine(graph, mapped, own) : mapped;
+  let pts = straighten ? straightenLine(graph, mapped, own.from, own.to) : mapped;
   // Past the last walkway point, with the goal in plain view: the line goes straight to it. Kept
   // through that point it would turn the walker back to the walkway they have just left.
   const direct = straighten && pts.length > 2 && Math.hypot(to.x - from.x, to.z - from.z) <= sTo.dist + SIDE_TOLERANCE

@@ -209,6 +209,7 @@ are straight lines until corridors are traced in the 2D editor.
 | `session.js` / `peers.js` | tours and events: lobby, sync loop, group panel, peer avatars |
 | `guide-core.js` / `guide-sound.js` | the guiding sound: where it plays, how often, and the walking-backwards hold (pure; node-tested) / the tone and its switch |
 | `route-core.js` | pedestrian router over the OSM network (pure; node-tested) |
+| `walk-core.js` | what a blocked walker does: the slide along a wall, the step round a corner within reach outdoors (pure; node-tested) |
 | `wayfind.js` | guided route: ribbon, legs, re-routing, arrival, indoor continuation |
 | `vr.js` / `vr-controls.js` | the VR view: the Enter VR button, the session, the camera rigs (at the walker's feet; a flying one overhead), the controllers and the menu inside the headset (`vr-math.js` is the tested maths: sticks, turns, the walk a stick asks for, the hop's check, the flight, the menu's layout) |
 | `touch-controls.js` | the touch joystick: shown on a touch screen only, pointer-only and `aria-hidden` (`joystick-core.js` is the tested maths: the knob, the dead zone, walk and pan directions, placement) |
