@@ -38,10 +38,12 @@ const DEVICE_VOICE = "the site build speaks with the device's own voice";
 
 /**
  * onStart / onEnd(text): a line starts / stops being heard, from Piper or the fallback voice (captions).
+ * onUnheard(text): the voice is on but has nothing to speak this line with (the device's speech
+ *   engine has no voice): the caller captions the line itself, as it does with the voice off.
  * engine: "piper" (the local build), or "device" for the site build, which ships without
  *   lib/piper/ (about 160 MB): Piper is never asked for there, and the browser's own voice speaks.
  */
-export function createSpeech({ onStart = () => {}, onEnd = () => {}, engine = "piper" } = {}) {
+export function createSpeech({ onStart = () => {}, onEnd = () => {}, onUnheard = () => {}, engine = "piper" } = {}) {
   // On unless switched off: naming buildings aloud is the point of What's ahead
   // and sonar. A screen-reader user, who already hears the live region, turns it
   // off once and that choice persists.
@@ -52,6 +54,12 @@ export function createSpeech({ onStart = () => {}, onEnd = () => {}, engine = "p
     speechSynthesis.getVoices(); // Chrome fills the list asynchronously
     speechSynthesis.addEventListener?.("voiceschanged", () => speechSynthesis.getVoices());
   }
+  // Nothing here can speak (an in-app browser with no speechSynthesis): the voice is off and
+  // stays off, whatever was saved, so the button says so and every line is captioned.
+  const canSpeak = engine === "piper" ? (typeof WebAssembly === "object" || nativeVoice) : nativeVoice;
+  if (!canSpeak) enabled = false;
+  // Asked at each line, never once at boot: the browser fills its list of voices later.
+  const hasNativeVoice = () => { try { return nativeVoice && speechSynthesis.getVoices().length > 0; } catch { return false; } };
 
   let ctx = null;
   const ensureContext = () => {
@@ -123,14 +131,21 @@ export function createSpeech({ onStart = () => {}, onEnd = () => {}, engine = "p
     /** idle | loading | ready | failed (failed = the browser's own voice is speaking instead). */
     get status() { return queue.status; },
     setEnabled(v, persist = true) {
-      enabled = !!v;
+      enabled = !!v && canSpeak;
       if (persist) try { localStorage.setItem(KEY, enabled ? "on" : "off"); } catch { /* fine */ }
       if (enabled) queue.preload();
       else queue.stop();
     },
     /** tag: lets one source (sonar) later cancel only its own announcements. */
     speak(text, { interrupt = true, tag } = {}) {
-      if (enabled) queue.speak(text, { interrupt, tag });
+      if (!enabled) return;
+      // On, but with no voice to speak this line with (Piper is not speaking, and the device's
+      // engine lists no voice: Linux with no speech service, some in-app browsers). The line
+      // would reach nobody, so it is handed over to be captioned. It is still offered to the
+      // engine: a voice that turns up late speaks it, and its own caption takes over.
+      const piperSpeaks = engine === "piper" && queue.status !== "failed";
+      if (!piperSpeaks && !hasNativeVoice()) onUnheard(text);
+      queue.speak(text, { interrupt, tag });
     },
     stop() { queue.stop(); },
     /** Drop one source's queued announcements; cut it off only if it is the one speaking now. */

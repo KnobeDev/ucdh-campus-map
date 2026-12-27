@@ -16,6 +16,7 @@ export function createCaptions(el, button) {
   let enabled = prefs.get(KEY) !== "off";
   let hideTimer = 0;
   let fadeTimer = 0;
+  let held = false; // the line up now was shown for a time of its own, not for as long as the voice says it
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
   const clearTimers = () => { clearTimeout(hideTimer); clearTimeout(fadeTimer); };
@@ -58,11 +59,13 @@ export function createCaptions(el, button) {
       el.classList.remove("is-fading");
       el.textContent = text; // text, never markup: it can carry a tour member's name
       el.hidden = false;
+      held = !!holdMs;
       if (holdMs) hideAfter(holdMs);
     },
-    /** The voice finished the line, or was cut off: let it linger, then go. */
+    /** The voice finished the line, or was cut off: let it linger, then go. A line shown for a
+     *  time of its own keeps that time: the voice letting go of an earlier line must not cut it short. */
     end() {
-      if (!el.hidden) hideAfter(LINGER_MS);
+      if (!el.hidden && !held) hideAfter(LINGER_MS);
     },
   };
 }

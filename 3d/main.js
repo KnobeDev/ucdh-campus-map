@@ -228,6 +228,8 @@ function wireSenses(speech, sonar, picking, player, canvas) {
     voiceBtn.querySelector(".btn-ico").textContent = on ? "🔊" : "🔇";
   };
   setVoice(speech.enabled, false);
+  // Nothing can speak here: the voice is off (speech.js), so the button reads "Voice off", and
+  // every announcement is captioned as it is with the voice off.
   if (!speech.supported) { voiceBtn.disabled = true; voiceBtn.title = "Speech synthesis isn't available in this browser"; }
   voiceBtn.addEventListener("click", () => { setVoice(!speech.enabled, true); say(speech.enabled ? "Voice on." : "Voice off."); });
   $("captions-btn").addEventListener("click", () => say(captions.enabled ? "Captions on." : "Captions off."));
@@ -499,7 +501,12 @@ async function boot() {
   setTheme(world, initialTheme(themeStore));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!themeChosen) setTheme(world, deviceTheme()); });
   captions = createCaptions($("captions"), $("captions-btn"));
-  speech = createSpeech({ onStart: (text) => captions.show(text), onEnd: () => captions.end(), engine: config.voice });
+  speech = createSpeech({
+    onStart: (text) => captions.show(text), onEnd: () => captions.end(),
+    // The voice is on but this device has no voice to say the line with: captioned as with the voice off.
+    onUnheard: (text) => captions.show(text, { holdMs: readingMs(text) }),
+    engine: config.voice,
+  });
   const walker = wireWalker(world, player, overhead, gauges, hospital, canvas);
   // Buildings that are a signpost, not an outline: sonar and What's ahead name them too, so
   // the sign is never something only a sighted visitor can read.

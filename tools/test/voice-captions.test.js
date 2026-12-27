@@ -102,11 +102,13 @@ test("captions: a line shown for a time is not cut short when the voice lets go 
     assert.strictEqual(el.hidden, false, "still up after the 1.5 s a finished line lingers");
     assert.strictEqual(el.textContent, "Sonar: Medical Center, 20 metres, ahead.");
     t.mock.timers.tick(6000);
+    t.mock.timers.tick(250); // its fade
     assert.strictEqual(el.hidden, true, "and gone when its own time is up");
     // a line the voice is saying still ends with the voice
     captions.show("Walking view.");
     captions.end();
-    t.mock.timers.tick(1500 + 200 + 50);
+    t.mock.timers.tick(1500);
+    t.mock.timers.tick(250);
     assert.strictEqual(el.hidden, true);
   });
 });
