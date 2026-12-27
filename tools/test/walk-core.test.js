@@ -98,7 +98,7 @@ async function makePlayer() {
   const player = createPlayer(world, index, hospital, { x: 0.16, z: -0.01, yaw: Math.PI }, () => null);
   const walls = [];
   player.onBlocked = () => walls.push(1);
-  return { player, walls, hospital };
+  return { player, walls, hospital, world };
 }
 
 test("walker: pushing square on at a building's wall beside its corner, the walker rounds the corner and no wall is called out", async () => {
@@ -146,4 +146,19 @@ test("walker: stepping out of a lift the walker faces the way the floor is open,
   assert.strictEqual(asked[0][0], "2");
   assert.ok(Math.abs(asked[0][1] - 0.16) < 1e-9 && Math.abs(asked[0][2] + 0.01) < 1e-9, "asked at the spot stepped out to");
   assert.ok(Math.abs(Math.abs(asked[0][3]) - Math.PI) < 1e-9, "with the heading away from the lift");
+});
+
+test("walker: facing a heading turns the walker and levels the look; in VR the wearer is not turned", async () => {
+  const { player, world } = await makePlayer();
+  const pitch = world.camera.parent; // the look's pitch carrier on the flat screen
+  pitch.rotation.x = 0.6;
+  player.face(-Math.PI / 2);
+  assert.strictEqual(player.object.rotation.y, -Math.PI / 2);
+  assert.strictEqual(pitch.rotation.x, 0);
+  player.face(NaN);
+  player.face(null);
+  assert.strictEqual(player.object.rotation.y, -Math.PI / 2, "not a heading: no turn");
+  player.setXr(true);
+  player.face(1);
+  assert.strictEqual(player.object.rotation.y, -Math.PI / 2, "a headset's wearer turns their own head");
 });

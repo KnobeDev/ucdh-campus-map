@@ -277,3 +277,19 @@ test("guide: a lift ride or a hop while guided neither holds the sound nor is sp
   assert.deepStrictEqual(out.says, []);
   assert.ok(out.plays.length >= 2);
 });
+
+test("heading along a route: toward its first point more than a step or two away; none when the route is all underfoot", async () => {
+  const g = await load();
+  const close = (a, b) => assert.ok(Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 1e-9, `${a} is not ${b}`);
+  // yaw: forward is (-sin yaw, -cos yaw): 0 faces north (-z), -90 degrees faces east (+x)
+  close(g.headingAlong([[0, 0], [10, 0], [10, 10]], 0, 0), -Math.PI / 2);
+  close(g.headingAlong([[0, 0], [0, 10]], 0, 0), Math.PI); // south
+  close(g.headingAlong([[0, 0], [0, -10]], 0, 0), 0); // north
+  // a first point right beside the walker (the join onto the walkway) says nothing of the way: the next one does
+  close(g.headingAlong([[0, 0], [0.5, 0.5], [0.5, 30]], 0, 0), Math.atan2(-0.5, -30));
+  // a short route: its end, if that is a step away at all
+  close(g.headingAlong([[0, 0], [1, 0]], 0, 0), -Math.PI / 2);
+  assert.strictEqual(g.headingAlong([[0, 0], [0.1, 0]], 0, 0), null);
+  assert.strictEqual(g.headingAlong(null, 0, 0), null);
+  assert.strictEqual(g.headingAlong([[3, 3]], 0, 0), null);
+});
