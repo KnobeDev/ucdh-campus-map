@@ -907,4 +907,62 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     assert.deepStrictEqual(errors, []);
     await page.close();
   });
+
+  // The palette's street was lifted off the dark ground (the inset map draws those colours as they
+  // are), but the scene multiplies them by the night's dim lights: drawn, a street was still
+  // 1.04:1 on the ground against 1.7:1 by day (2026-12-27). This reads the pixels the scene draws.
+  await t.test("the dark theme: a street, a service road and a car park are drawn as far off the ground as by day, and darker than a footpath", async () => {
+    const { page, errors } = await open({ site: false });
+    await enter(page);
+    await page.locator("#view-btn").click();
+    /** The colours drawn for one kind of surface and for the ground beside it, looking straight down. */
+    const drawn = (theme, kind) => page.evaluate(async ([theme, kind]) => {
+      const { world, overhead } = window.__ucd3d;
+      world.applyTheme(theme);
+      const mat = world.themeTargets.surfaceMats[kind];
+      const hidden = [];
+      let mesh = null;
+      world.scene.traverse((o) => {
+        if (!o.material) return;
+        if (o.material === mat) mesh = mesh || o;
+        else if (o.material !== world.groundMat && o.visible) { o.visible = false; hidden.push(o); }
+      });
+      // the middle of one of its triangles, a little way into the surface
+      const pos = mesh.geometry.attributes.position;
+      const idx = mesh.geometry.index;
+      const at = (i) => mesh.localToWorld(world.camera.position.clone().fromBufferAttribute(pos, idx ? idx.getX(i) : i));
+      const [a, b, c] = [at(0), at(1), at(2)];
+      overhead.setPitch(Math.PI / 2);
+      overhead.lookAt((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3, 150);
+      world.renderer.render(world.scene, world.camera);
+      const gl = world.renderer.getContext();
+      const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+      const px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      for (const o of hidden) o.visible = true;
+      const rgb = (i) => [px[i], px[i + 1], px[i + 2]];
+      const surface = rgb(4 * (Math.floor(h / 2) * w + Math.floor(w / 2)));
+      const counts = new Map();
+      for (let i = 0; i < px.length; i += 4) {
+        const far = Math.max(Math.abs(px[i] - surface[0]), Math.abs(px[i + 1] - surface[1]), Math.abs(px[i + 2] - surface[2])) > 3;
+        if (far) { const k = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2]; counts.set(k, (counts.get(k) || 0) + 1); }
+      }
+      const top = [...counts].sort((x, y) => y[1] - x[1])[0];
+      return { surface, ground: top ? [top[0] >> 16, (top[0] >> 8) & 255, top[0] & 255] : null };
+    }, [theme, kind]);
+    const lum = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    const foot = await drawn("dark", "foot");
+    for (const kind of ["street", "service", "parking"]) {
+      const day = await drawn("light", kind);
+      const night = await drawn("dark", kind);
+      assert.ok(day.ground && night.ground, `${kind}: the ground is in the picture`);
+      const [d, n] = [ratio(day.surface, day.ground), ratio(night.surface, night.ground)];
+      assert.ok(n >= d, `${kind}: drawn ${n.toFixed(2)}:1 on the ground at night (${night.surface} on ${night.ground}), ${d.toFixed(2)}:1 by day (${day.surface} on ${day.ground})`);
+      assert.ok(lum(night.surface) < lum(foot.surface), `${kind} (${night.surface}) is still darker than a footpath (${foot.surface})`);
+    }
+    assert.deepStrictEqual(errors, []);
+    await page.close();
+  });
 });
