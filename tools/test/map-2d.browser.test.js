@@ -213,6 +213,27 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
     await page.close();
   });
 
+  // "ehavioral Health" at the left edge of a wide window, "Sac Employmen" at the right of a phone.
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 320, height: 640 }]) {
+    await t.test(`layers: no building name is cut off by the map's frame (${viewport.width} x ${viewport.height})`, async () => {
+      const { page } = await open(viewport);
+      await page.getByRole("checkbox", { name: "Building names" }).check({ force: true });
+      await page.waitForSelector(".map-wrap svg text.map-label");
+      const frame = await page.locator(".map-wrap svg").first().boundingBox();
+      const cutOff = (labels) => labels.filter((l) => l.x1 > frame.x && l.x0 < frame.x + frame.width && l.y1 > frame.y && l.y0 < frame.y + frame.height) // on screen at all
+        .filter((l) => l.x0 < frame.x - 1 || l.x1 > frame.x + frame.width + 1 || l.y0 < frame.y - 1 || l.y1 > frame.y + frame.height + 1).map((l) => l.text);
+      const far = await mapLabels(page);
+      assert.ok(far.length >= 10, `${far.length} names`);
+      assert.deepStrictEqual(cutOff(far), []);
+      assert.deepStrictEqual(overlapping(far), []);
+      await page.getByRole("button", { name: "Zoom in" }).click();
+      const near = await mapLabels(page);
+      assert.deepStrictEqual(cutOff(near), [], "zoomed in");
+      assert.deepStrictEqual(overlapping(near), []);
+      await page.close();
+    });
+  }
+
   await t.test("layers: the points' names are not drawn over each other at the Medical Center", async () => {
     const { page } = await open();
     for (const name of ["Points of interest", "Accessible parking and drop-off", "Parking & bikes", "Valet"]) {

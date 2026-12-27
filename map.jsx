@@ -32,18 +32,34 @@ function mapLabelOf(b, all) {
  *   middle of the line of text
  * @param size the letter height, in map units
  * @param taken boxes ({ x0, y0, x1, y1 }) already drawn on, which no label may cover
+ * @param view the part of the map on screen ({ x0, y0, x1, y1 }), when known: a label that would
+ *   cross its edge is moved inside it when its spot is in view and the view has the room, and is
+ *   not tried at a spot outside the view (half a name helps nobody). One wholly out of view is
+ *   left as it is.
  * @returns [{ key, text, x, y, anchor, box: { x0, y0, x1, y1 } }]
  */
-function placeMapLabels(wanted, size, taken = []) {
+function placeMapLabels(wanted, size, taken = [], view = null) {
   const placed = taken.map(box => ({ fixed: true, box }));
   const pad = size * 0.2;
   for (const want of wanted) {
     const width = want.text.length * LABEL_CHAR * size;
     for (const spot of want.spots) {
       const x0 = spot.anchor === "middle" ? spot.x - width / 2 : (spot.anchor === "end" ? spot.x - width : spot.x);
-      const box = { x0: x0 - pad, y0: spot.y - size * 0.6 - pad, x1: x0 + width + pad, y1: spot.y + size * 0.6 + pad };
+      let box = { x0: x0 - pad, y0: spot.y - size * 0.6 - pad, x1: x0 + width + pad, y1: spot.y + size * 0.6 + pad };
+      let dx = 0, dy = 0;
+      if (view) {
+        const seen = box.x0 < view.x1 && view.x0 < box.x1 && box.y0 < view.y1 && view.y0 < box.y1;
+        const cut = box.x0 < view.x0 || box.x1 > view.x1 || box.y0 < view.y0 || box.y1 > view.y1;
+        const fits = box.x1 - box.x0 <= view.x1 - view.x0 && box.y1 - box.y0 <= view.y1 - view.y0;
+        if (seen && cut && fits) {
+          if (spot.x < view.x0 || spot.x > view.x1 || spot.y < view.y0 || spot.y > view.y1) continue;
+          dx = Math.max(view.x0 - box.x0, 0) + Math.min(view.x1 - box.x1, 0);
+          dy = Math.max(view.y0 - box.y0, 0) + Math.min(view.y1 - box.y1, 0);
+          box = { x0: box.x0 + dx, y0: box.y0 + dy, x1: box.x1 + dx, y1: box.y1 + dy };
+        }
+      }
       if (placed.some(p => box.x0 < p.box.x1 && p.box.x0 < box.x1 && box.y0 < p.box.y1 && p.box.y0 < box.y1)) continue;
-      placed.push({ key: want.key, text: want.text, x: spot.x, y: spot.y, anchor: spot.anchor, box });
+      placed.push({ key: want.key, text: want.text, x: spot.x + dx, y: spot.y + dy, anchor: spot.anchor, box });
       break;
     }
   }
@@ -220,7 +236,13 @@ function CampusMap({
         return { x0: cx - 44, y0: cy - 7, x1: cx + 44, y1: cy + 7 };
       })
     : [];
-  const mapLabels = placeMapLabels(labelsWanted, labelSize, closureWords);
+  // What is on screen: the view box, and with it whatever the pane shows beyond it on its longer
+  // side (the view box is fitted inside the pane). A name keeps inside it.
+  const seen = pane.w > 0 ? {
+    x0: vb.x + vb.w / 2 - pane.w * unitsPerPx / 2, x1: vb.x + vb.w / 2 + pane.w * unitsPerPx / 2,
+    y0: vb.y + vb.h / 2 - pane.h * unitsPerPx / 2, y1: vb.y + vb.h / 2 + pane.h * unitsPerPx / 2,
+  } : null;
+  const mapLabels = placeMapLabels(labelsWanted, labelSize, closureWords, seen);
 
   // The map is a picture to a screen reader: its shapes are mouse and touch conveniences, and
   // everything they do is in the sidebar's lists. So it is named as an image that says where
