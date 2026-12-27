@@ -405,3 +405,26 @@ test("theme: only the visitor's own press of the theme button is kept; opening t
   assert.match(main, /stored: config\.mode === "local"/, "and only the local build's storage is ever used");
   assert.match(main, /addEventListener\("change", [^\n]*deviceTheme\(\)/, "until then a change of the device's setting is followed");
 });
+
+// OpenStreetMap's licence asks for a visible credit wherever its data is shown. The only one
+// was the last line of the menu, which a phone starts collapsed.
+test("the 3D page's OpenStreetMap credit is outside the collapsible menu and the hideable inset map", () => {
+  const html = read("3d/index.html");
+  const credit = html.indexOf('<p id="map-credit" class="map-credit">');
+  assert.ok(credit > 0, "the credit line");
+  assert.match(html.slice(credit), /^<p id="map-credit" class="map-credit">© <a href="https:\/\/www\.openstreetmap\.org\/copyright">OpenStreetMap<\/a> contributors<\/p>/);
+  const within = (open, close) => { const a = html.indexOf(open); const b = html.indexOf(close, a); return a > 0 && credit > a && credit < b; };
+  assert.ok(!within('<div id="hud-body">', "</header>"), "not in the menu's body, which collapses");
+  assert.ok(!within('<div id="minimap-panel">', '<button id="minimap-show"'), "not in the inset map's panel, which hides");
+  assert.ok(within('<aside id="minimap"', "</aside>"), "with the inset map's corner, which everything else already steps around");
+  assert.strictEqual((html.match(/openstreetmap\.org\/copyright/g) || []).length, 1, "one credit");
+  const css = read("3d/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/\.map-credit/.test(rule[1])) continue;
+    assert.doesNotMatch(rule[2], /display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?![.\d])|font-size\s*:\s*0(?![.\d])|clip\s*:|clip-path/, rule[1].trim());
+  }
+  assert.match(css, /\.map-credit\s*\{/);
+  for (const file of fs.readdirSync(path.join(ROOT, "3d")).filter((f) => f.endsWith(".js"))) {
+    assert.doesNotMatch(read(`3d/${file}`), /map-credit/, `${file} must not touch the credit`);
+  }
+});
