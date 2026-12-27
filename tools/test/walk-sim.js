@@ -1,8 +1,8 @@
 // A walker who follows the guiding sound (not a test file itself): each frame they step toward
 // the point the sound plays from (guide-core guidePoint, 10 feet along the drawn route), the
 // route is solved again as the page solves it (wayfind.js: every 0.7 s, once moved 1 m), and
-// they are stopped as the page stops them (player.js: fenced sites, solid outlines, a slide
-// along what is in the way). Over the data the site ships. A route the map draws must be one
+// they are stopped as the page stops them (player.js: fenced sites, solid outlines; walk-core.js:
+// a slide along what is in the way, a step round its corner). Over the data the site ships. A route the map draws must be one
 // this walker can finish.
 "use strict";
 const fs = require("fs");
@@ -34,6 +34,7 @@ async function campus() {
   const rc = await import(url("route-core.js"));
   const wc = await import(url("wayfind-core.js"));
   const gc = await import(url("guide-core.js"));
+  const walk = await import(url("walk-core.js"));
   const data = JSON.parse(fs.readFileSync(DATA, "utf8"));
   const rings = rc.obstacleRings(data.buildings, data.context);
   const graph = rc.buildRouteGraph(data.paths, { construction: data.construction, obstacles: rings, today: TODAY });
@@ -50,15 +51,8 @@ async function campus() {
   };
   const door = data.hospital.entrances.find((e) => e.accessible) || data.hospital.entrances[0];
   const spawn = { x: door.x, z: door.z + 28 }; // main.js: where the walker starts
-  loaded = { rc, wc, gc, data, rings, graph, zones, passable, door, spawn };
+  loaded = { rc, wc, gc, walk, data, rings, graph, zones, passable, door, spawn };
   return loaded;
-}
-
-/** The step a blocked walker takes instead (player.js tryMove): along x, or else along z. */
-function slide(passable, x, z, nx, nz) {
-  if (passable(nx, z) === true) return { x: nx, z };
-  if (passable(x, nz) === true) return { x, z: nz };
-  return { x, z };
 }
 
 /**
@@ -104,7 +98,11 @@ async function walkTo(start, dest, { seconds = 600, stuckAfter = 90, goalOf = nu
     const ahead = c.passable(nx, nz);
     if (ahead === "door") return end(true, undefined, t);
     if (ahead === true || c.passable(p.x, p.z) !== true) p = { x: nx, z: nz };
-    else { blocked++; p = slide(c.passable, p.x, p.z, nx, nz); }
+    else {
+      blocked++;
+      const to = c.walk.blockedStep(p.x, p.z, nx, nz, (x, z) => c.passable(x, z) === true, { sidestep: true });
+      p = { x: to.x, z: to.z };
+    }
   }
   return end(false, "out of time", seconds);
 }

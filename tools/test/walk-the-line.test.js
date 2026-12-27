@@ -3,7 +3,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const { campus, walkTo } = require("./walk-sim");
+const { campus, walkTo, buildingTarget } = require("./walk-sim");
 
 const near = (v) => v.toFixed(1);
 
@@ -49,4 +49,48 @@ test("walk the line: a direct last stretch names no walkway to follow", async ()
   const r = rc.route(graph, from, { x: door.x, z: door.z });
   assert.strictEqual(r.pts.length, 2);
   assert.deepStrictEqual(rc.describeLegs(r.legs), []);
+});
+
+test("walk the line: the sound leads past the Eye Institute's corner to the east of the campus", async () => {
+  const { data, spawn } = await campus();
+  for (const code of ["CP", "EI"]) {
+    const b = data.buildings.find((x) => x.code === code);
+    assert.ok(b, `no building ${code}`);
+    const r = await walkTo(spawn, buildingTarget(b), { seconds: 900 });
+    assert.ok(r.ok, `${b.name}: ${r.why}: stopped at ${near(r.at.x)}, ${near(r.at.z)}, ${near(r.nearest)} m short, held for ${r.blocked} frames`);
+  }
+});
+
+/** The deepest a line runs inside a building's outline (m), over its stretches from..to. */
+function deepestIn(rc, rings, code, pts, from = 0, to = pts.length - 1) {
+  let worst = 0;
+  for (let k = from + 1; k <= to; k++) {
+    const n = Math.max(1, Math.ceil(Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]) / 0.05));
+    for (let q = 0; q <= n; q++) {
+      const x = pts[k - 1][0] + ((pts[k][0] - pts[k - 1][0]) * q) / n;
+      const z = pts[k - 1][1] + ((pts[k][1] - pts[k - 1][1]) * q) / n;
+      rings.forEach((ring, i) => { if (rings.owners[i] === code) worst = Math.max(worst, rc.depthInRing(ring, x, z)); });
+    }
+  }
+  return worst;
+}
+
+test("walk the line: the walkway taken round the Eye Institute's wall goes round its corner, not through it", async () => {
+  const { rc, graph, rings } = await campus();
+  // West of the corner to east of it, along the mapped points.
+  const r = rc.route(graph, { x: 325, z: -78.5 }, { x: 343, z: -50 }, { straighten: false });
+  assert.ok(r.ok, r.reason);
+  const deep = deepestIn(rc, rings, "EI", r.pts);
+  assert.ok(deep <= 0.15, `the line runs ${deep.toFixed(2)} m inside the Eye Institute's outline, where the walker is stopped`);
+});
+
+test("walk the line: a route to a building enters it on its last stretch only", async () => {
+  const { rc, graph, rings, data } = await campus();
+  const b = data.buildings.find((x) => x.code === "EI");
+  // From the walk along its north wall: the way in is round the corner and along the east side.
+  const r = rc.route(graph, { x: 336.25, z: -76.9 }, buildingTarget(b));
+  assert.ok(r.ok, r.reason);
+  assert.ok(r.pts.length > 2);
+  const deep = deepestIn(rc, rings, "EI", r.pts, 0, r.pts.length - 2);
+  assert.ok(deep <= rc.STRAIGHT_GRACE + 0.01, `before its last stretch the line cuts ${deep.toFixed(2)} m into the Eye Institute`);
 });
