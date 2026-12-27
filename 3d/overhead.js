@@ -2,7 +2,8 @@
 // ground, driven by keyboard first (W A S D move the view north, west, south, east;
 // the arrows tilt and turn it; Q/E turn, PgUp/PgDn tilt, +/- zoom) and by
 // pointer drag / wheel second: a drag pans the map as it does on the 2D map (mouse,
-// pen or finger), Shift+drag turns and tilts it. On a touch screen the joystick
+// pen or finger), Shift+drag turns and tilts it; the Zoom, Turn and Tilt buttons (index.html,
+// main.js) do one key tap's worth each, through nudge(). On a touch screen the joystick
 // (touch-controls.js) moves it too, through setMoveInput: up is the way the camera
 // faces. Phase 3 adds the first-person player; this stays as the "helicopter" view.
 //
@@ -18,6 +19,8 @@ const ROT_SPEED = 1.4; // radians per second
 const ZOOM_RATE = 1.25; // per key press / wheel notch
 const MIN_DIST = 25;
 const MAX_DIST = 2500;
+// What the on-screen buttons may ask for (main.js): the moves a finger has no other way to make.
+const BUTTON_ACTIONS = ["in", "out", "ccw", "cw", "tiltUp", "tiltDown"];
 
 export function createOverheadCamera(world, canvas) {
   const cam = world.camera;
@@ -203,6 +206,16 @@ export function createOverheadCamera(world, canvas) {
       for (const [type, fn, opts] of listeners) canvas.removeEventListener(type, fn, opts);
       keys.clear();
     },
+    /** One step of zoom, turn or tilt, exactly as one tap of its key: the Zoom, Turn and Tilt
+     *  buttons, for a finger or any pointer, which has no keys, wheel or Shift+drag. False when
+     *  nothing was done (the walker has the camera, or the action is not one of those). */
+    nudge(action) {
+      if (!enabled || !BUTTON_ACTIONS.includes(action)) return false;
+      nudge(action);
+      return true;
+    },
+    /** Metres from the camera to the spot it looks at. */
+    get distance() { return dist; },
     /** The heading and tilt, for the gauges (overhead-core.js headingDeg, displayPitch). */
     get yaw() { return yaw; },
     get pitch() { return pitch; },

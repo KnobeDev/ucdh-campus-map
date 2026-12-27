@@ -147,6 +147,21 @@ main { position: fixed; inset: 0; }
 #hud-toggle { background: var(--panel); color: var(--text); }
 #hud-toggle .btn-ico { font-size: 1.1rem; line-height: 1; }
 
+/* --- overhead view: Zoom, Turn and Tilt (index.html #view-controls) -------------- */
+/* A row of their own under Menu, three pairs side by side, each pair one above the other. Quiet
+   (the panel's colours, as Menu is) so the row does not shout over the map; --text on --panel
+   and an --accent border, as Menu. 44px tall; the words wrap inside rather than clip. */
+.view-controls { flex: 1 0 100%; display: grid; grid-template-rows: auto auto; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.4rem; }
+.hud-buttons .view-controls button { justify-content: center; min-width: 0; padding: 0.3rem 0.4rem; border-radius: 0.6rem;
+  background: var(--panel); color: var(--text); font-size: 0.85rem; line-height: 1.15; text-align: center; }
+/* A short window (a phone held sideways): three rows under Menu would reach down to the inset
+   map, so with the menu collapsed they run in one row beside Menu, and the collapsed menu may be
+   as wide as the screen for that. Where even that is too narrow, they wrap. */
+@media (max-height: 480px) {
+  #hud.collapsed { max-width: calc(100vw - 1.5rem); }
+  #hud.collapsed .view-controls { flex: 0 1 auto; display: flex; flex-wrap: wrap; }
+}
+
 /* --- inset 2D map ----------------------------------------------------------- */
 /* vmin keeps it from swallowing the screen at 400% zoom (SC 1.4.10). */
 :root { --mm-size: clamp(170px, 34vmin, 260px); } /* 170px: the control bar fits on one row */

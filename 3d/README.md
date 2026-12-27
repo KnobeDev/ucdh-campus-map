@@ -103,6 +103,7 @@ Remove. A refresh resumes the session; the session survives a silent guide for
 | Overhead: `W` `A` `S` `D` | move the view north, west, south, east (whichever way the camera faces) |
 | Overhead: `↑` `↓`, `←` `→` (also `PgUp` `PgDn`, `Q` `E`) | tilt, turn |
 | Overhead: `+` `−`, drag, Shift+drag | zoom, move the map, turn it |
+| Overhead: **Zoom in** / **Zoom out**, **Turn left** / **Turn right**, **Tilt up** / **Tilt down** buttons (under Menu, in the overhead view only) | the same zoom, turn and tilt for a finger or any pointer, one key tap's worth a press |
 | Overhead: `H` | say the heading and the pitch shown on the gauges |
 | **Menu** | collapse or expand the side panel (Use elevator stays visible either way) |
 | Map **+** **−** / **Move** / **Hide** | zoom the inset map (120 m to 2 km across), move it between the lower-left and top-right corners, hide or show it |

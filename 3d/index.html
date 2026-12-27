@@ -141,6 +141,17 @@
     <button id="hud-toggle" type="button" aria-expanded="true" aria-controls="hud-body"><span class="btn-ico" aria-hidden="true">✕</span><span class="btn-txt">Menu</span></button>
     <button id="use-btn" type="button" hidden><span class="btn-ico" aria-hidden="true">🛗</span><span class="btn-txt">Use elevator</span></button>
     <button id="elev-btn" type="button" hidden><span class="btn-ico" aria-hidden="true">🧭</span><span class="btn-txt">Nearest elevator</span></button>
+    <!-- Overhead view only (main.js setView): zoom, turn and tilt for a finger, or any pointer
+         with no keys, wheel or Shift+drag. In this row so they stay with the menu collapsed, and
+         because the joystick and the gauges already step around it. Their words are their names. -->
+    <div id="view-controls" class="view-controls" role="group" aria-label="Overhead view" hidden>
+      <button id="over-zoom-in" type="button" data-nudge="in">Zoom in</button>
+      <button id="over-zoom-out" type="button" data-nudge="out">Zoom out</button>
+      <button id="over-turn-left" type="button" data-nudge="ccw">Turn left</button>
+      <button id="over-turn-right" type="button" data-nudge="cw">Turn right</button>
+      <button id="over-tilt-up" type="button" data-nudge="tiltUp">Tilt up</button>
+      <button id="over-tilt-down" type="button" data-nudge="tiltDown">Tilt down</button>
+    </div>
   </div>
   <!-- The page's only h1: outside the collapsible body so it is never removed
        from the accessibility tree; collapsed, it is only visually hidden. -->

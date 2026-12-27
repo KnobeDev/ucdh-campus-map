@@ -114,11 +114,12 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
     }
     const over = mode === "over";
     gauges.show(over);
+    $("view-controls").hidden = !over; // Zoom, Turn and Tilt: only where they do something
     // No pressed state: the words name the view the button goes to, and say() names the one you are in.
     viewBtn.querySelector(".btn-txt").textContent = over ? "Walk" : "Overhead view";
     viewBtn.querySelector(".btn-ico").textContent = over ? "🚶" : "🚁";
     hint.textContent = over
-      ? "Overhead: W A S D move N W S E · drag moves the map · arrows tilt and turn · Shift+drag turns · + − zoom · H heading and pitch · V or the Walk button to walk"
+      ? "Overhead: W A S D move N W S E · drag moves the map · arrows tilt and turn · Shift+drag turns · + − zoom · the Zoom, Turn and Tilt buttons do the same · H heading and pitch · V or the Walk button to walk"
       : "Walk: W A S D · Shift runs · arrows look · E what's ahead / use elevator · P sonar · G guide me · V overhead · drag to look";
     canvas.setAttribute("aria-label", over ? OVERHEAD_LABEL : WALK_LABEL);
     const r = gaugeReadout(overhead.yaw, overhead.pitch);
@@ -128,6 +129,15 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
     canvas.focus();
   }
   viewBtn.addEventListener("click", () => setView(player.state.mode === "over" ? "walk" : "over"));
+  // The overhead view's Zoom, Turn and Tilt buttons: one key tap's worth each, on click (so on
+  // release, SC 2.5.2). Focus stays on the button, to press it again. What changed goes to
+  // #status only: the voice would talk over itself on every tap, and H still reads it aloud.
+  $("view-controls").addEventListener("click", (e) => {
+    const action = e.target.closest("button[data-nudge]")?.dataset.nudge;
+    if (!action || !overhead.nudge(action)) return;
+    const zoomed = action === "in" || action === "out";
+    say(zoomed ? `Zoomed ${action}, ${Math.round(overhead.distance)} metres away.` : gauges.text, { speak: false });
+  });
   // V is a single-character shortcut, so it only fires while the map has focus (SC 2.1.4).
   const onViewKey = (e) => {
     if ((e.code === "KeyV" || String(e.key).toLowerCase() === "v") && !e.repeat
