@@ -179,3 +179,65 @@ test("floors: a lift that does not go to the route's floor is not the one the ro
   assert.match(wf.liftHint(["1", "2", "8"], "1", "8", (id) => `Level ${id}`), /continues on Level 8/);
   assert.strictEqual(wf.liftHint(["1", "2"], "1", null, (id) => `Level ${id}`), "Choose a floor.");
 });
+
+// --- stepping out of the lift: facing open floor, not a wall ----------------------------
+
+/** The heading a walker steps out of a lift with (player.js goToFloor): away from the lift's box. */
+const awayFrom = (e, land) => Math.atan2(-(land.x - e.x), -(land.z - e.z));
+
+test("floors: stepping out of any lift on any floor, the walker faces at least 3 m of open floor", async () => {
+  const { core, hospital } = await load();
+  let landings = 0;
+  const walls = [];
+  for (const f of hospital.floors) {
+    const shapes = shapesOf(f);
+    for (const e of f.nodes.filter((n) => n.kind === "elevator")) {
+      const land = core.exitSpot(f.interior, shapes, e.x, e.z);
+      const yaw = core.openHeading(f.interior, shapes, land.x, land.z, awayFrom(e, land));
+      const run = core.clearRun(f.interior, shapes, land.x, land.z, yaw);
+      landings++;
+      if (run < 3) walls.push(`${f.id} ${e.id}: ${run.toFixed(2)} m`);
+    }
+  }
+  assert.ok(landings > 40, `only ${landings} landings were checked`);
+  assert.deepStrictEqual(walls, [], "stepping out, the walker faces a wall");
+});
+
+test("floors: a walker who steps out facing a clear corridor keeps that heading; one facing a wall is turned the least that opens the way", async () => {
+  const { core, hospital } = await load();
+  let kept = 0;
+  let turned = 0;
+  for (const f of hospital.floors) {
+    const shapes = shapesOf(f);
+    for (const e of f.nodes.filter((n) => n.kind === "elevator")) {
+      const land = core.exitSpot(f.interior, shapes, e.x, e.z);
+      const away = awayFrom(e, land);
+      const before = core.clearRun(f.interior, shapes, land.x, land.z, away);
+      const yaw = core.openHeading(f.interior, shapes, land.x, land.z, away);
+      const after = core.clearRun(f.interior, shapes, land.x, land.z, yaw);
+      if (before >= core.FACE_CLEAR_M) { assert.strictEqual(yaw, away, `${f.id} ${e.id}: turned though ${before.toFixed(1)} m lay ahead`); kept++; continue; }
+      assert.ok(after >= before, `${f.id} ${e.id}: turned from ${before.toFixed(1)} m of open floor to ${after.toFixed(1)} m`);
+      if (yaw !== away) turned++;
+    }
+  }
+  assert.ok(kept > 0 && turned > 0, `${kept} kept, ${turned} turned: both cases should occur in the building`);
+});
+
+test("floors: the open heading on a made-up floor: the longest run wins, the nearer turn on a tie, and no floor plan means no turn", async () => {
+  const { core } = await load();
+  // one 30 m by 3 m corridor along x, no walls inside: the walker stands 3 m from its west end
+  const ring = [[0, 0], [30, 0], [30, 3], [0, 3]];
+  const frame = core.makeFrame([ring]);
+  const interior = { frame, cells: new Int8Array(frame.cols * frame.rows).fill(core.CORRIDOR), walls: new Uint8Array(frame.cols * frame.rows), perimeter: ring.map((p, i) => [...p, ...ring[(i + 1) % ring.length]]), stubs: [] };
+  const north = 0; // facing -z: the wall, 1.5 m away
+  const yaw = core.openHeading(interior, [ring], 3, 1.5, north);
+  const dir = [-Math.sin(yaw), -Math.cos(yaw)];
+  assert.ok(Math.abs(dir[0] - 1) < 1e-6 && Math.abs(dir[1]) < 1e-6, `faces ${dir}: east, down the long run`);
+  assert.ok(core.clearRun(interior, [ring], 3, 1.5, yaw) > 20);
+  // in the middle the runs east and west are equal: the turn is still a quarter turn, either way
+  const mid = core.openHeading(interior, [ring], 15, 1.5, north);
+  assert.ok(Math.abs(Math.abs(Math.sin(mid)) - 1) < 1e-6);
+  // already facing down the corridor: kept exactly
+  assert.strictEqual(core.openHeading(interior, [ring], 3, 1.5, -Math.PI / 2), -Math.PI / 2);
+  assert.strictEqual(core.openHeading(null, [ring], 3, 1.5, 0.7), 0.7);
+});

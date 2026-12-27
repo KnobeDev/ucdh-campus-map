@@ -98,7 +98,7 @@ async function makePlayer() {
   const player = createPlayer(world, index, hospital, { x: 0.16, z: -0.01, yaw: Math.PI }, () => null);
   const walls = [];
   player.onBlocked = () => walls.push(1);
-  return { player, walls };
+  return { player, walls, hospital };
 }
 
 test("walker: pushing square on at a building's wall beside its corner, the walker rounds the corner and no wall is called out", async () => {
@@ -131,4 +131,19 @@ test("walker: indoors the same push holds the walker; nor does a pull from elsew
   for (let n = 0; n < 60; n++) player.update(1 / 60);
   assert.deepStrictEqual([player.object.position.x, player.object.position.z], landed);
   assert.ok(Math.abs(landed[0] - 0.16) < 1e-9 && Math.abs(landed[1] + 0.01) < 1e-9, `landed at ${landed}`);
+});
+
+test("walker: stepping out of a lift the walker faces the way the floor is open, and away from the lift where the floor has nothing to say", async () => {
+  const { player } = await makePlayer();
+  player.goToFloor("2", "T-main"); // the made-up floor gives no heading: away from the lift (south, +z)
+  assert.ok(Math.abs(Math.abs(player.object.rotation.y) - Math.PI) < 1e-9, `faces ${player.object.rotation.y}`);
+  const asked = [];
+  const { player: second, hospital } = await makePlayer();
+  hospital.openHeading = (id, x, z, away) => { asked.push([id, x, z, away]); return 1.25; };
+  second.goToFloor("2", "T-main");
+  assert.strictEqual(second.object.rotation.y, 1.25);
+  assert.strictEqual(asked.length, 1);
+  assert.strictEqual(asked[0][0], "2");
+  assert.ok(Math.abs(asked[0][1] - 0.16) < 1e-9 && Math.abs(asked[0][2] + 0.01) < 1e-9, "asked at the spot stepped out to");
+  assert.ok(Math.abs(Math.abs(asked[0][3]) - Math.PI) < 1e-9, "with the heading away from the lift");
 });
