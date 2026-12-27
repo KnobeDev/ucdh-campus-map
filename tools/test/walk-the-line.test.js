@@ -40,3 +40,13 @@ test("walk the line: a start beside the goal with a building between them is sti
   assert.ok(r.ok, r.reason);
   assert.ok(r.pts.length > 2, "a two-point line through the building");
 });
+
+test("walk the line: a direct last stretch names no walkway to follow", async () => {
+  const { rc, graph, door } = await campus();
+  const snap = rc.snapToGraph(graph, door.x, door.z, {});
+  const hop = Math.hypot(door.x - snap.x, door.z - snap.z);
+  const from = { x: snap.x + ((door.x - snap.x) * 10) / hop, z: snap.z + ((door.z - snap.z) * 10) / hop };
+  const r = rc.route(graph, from, { x: door.x, z: door.z });
+  assert.strictEqual(r.pts.length, 2);
+  assert.deepStrictEqual(rc.describeLegs(r.legs), []);
+});

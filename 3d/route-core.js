@@ -609,9 +609,14 @@ function routeBetween(graph, from, to, sFrom, sTo, own, { stepFree = false, stra
     }
   }
   const mapped = [[from.x, from.z], ...found.ids.map(pos), [to.x, to.z]];
-  const pts = straighten ? straightenLine(graph, mapped, own) : mapped;
+  let pts = straighten ? straightenLine(graph, mapped, own) : mapped;
+  // Past the last walkway point, with the goal in plain view: the line goes straight to it. Kept
+  // through that point it would turn the walker back to the walkway they have just left.
+  const direct = straighten && pts.length > 2 && Math.hypot(to.x - from.x, to.z - from.z) <= sTo.dist + SIDE_TOLERANCE
+    && lineIsClear(graph, from.x, from.z, to.x, to.z, own, STRAIGHT_GRACE);
+  if (direct) pts = [[from.x, from.z], [to.x, to.z]];
   const legs = [];
-  for (const e of found.edges) {
+  for (const e of direct ? [] : found.edges) { // no walkway is followed on a direct line
     const last = legs[legs.length - 1];
     if (last && last.name === e.name && last.kind === e.kind) last.length += e.len;
     else legs.push({ name: e.name, kind: e.kind, length: e.len });
