@@ -353,3 +353,55 @@ test("in the dark theme a street, a service road and a car park stand out from t
   }
   assert.ok(contrast(dark.surfaces.street, dark.surfaces.foot) >= 2, "a street and a footpath are still told apart");
 });
+
+// ---- the theme follows the device until the visitor chooses ----
+
+/** theme.js with a device setting and a storage that counts every touch. */
+async function themeWith({ device, saved }) {
+  const touched = [];
+  const store = new Map(saved ? [["ucdh3d-theme", saved]] : []);
+  const before = { matchMedia: globalThis.matchMedia, localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage") };
+  globalThis.matchMedia = (q) => ({ matches: /dark/.test(q) && device === "dark" });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, get() {
+    touched.push("localStorage");
+    return { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)); } };
+  } });
+  const restore = () => {
+    globalThis.matchMedia = before.matchMedia;
+    if (before.localStorage) Object.defineProperty(globalThis, "localStorage", before.localStorage); else delete globalThis.localStorage;
+  };
+  return { theme: await import(THEME), touched, store, restore };
+}
+
+test("theme: the site build follows the device and never reads or writes the browser's storage", async () => {
+  const t = await themeWith({ device: "dark", saved: "light" }); // what an earlier build left behind
+  try {
+    assert.strictEqual(t.theme.initialTheme({ stored: false }), "dark", "the device's setting, not the old key");
+    assert.strictEqual(t.theme.savedTheme({ stored: false }), null);
+    t.theme.saveTheme("light", { stored: false });
+    assert.deepStrictEqual(t.touched, [], "storage was never touched");
+    assert.strictEqual(t.store.get("ucdh3d-theme"), "light", "and what was there is left as found");
+  } finally { t.restore(); }
+});
+
+test("theme: the local build keeps a choice, and with none follows the device", async () => {
+  const none = await themeWith({ device: "dark", saved: null });
+  try {
+    assert.strictEqual(none.theme.savedTheme(), null);
+    assert.strictEqual(none.theme.initialTheme(), "dark");
+    assert.strictEqual(none.theme.deviceTheme(), "dark");
+    none.theme.saveTheme("light");
+    assert.strictEqual(none.theme.savedTheme(), "light");
+    assert.strictEqual(none.theme.initialTheme(), "light", "the saved choice wins over the device");
+  } finally { none.restore(); }
+  const junk = await themeWith({ device: "light", saved: "sepia" });
+  try { assert.strictEqual(junk.theme.initialTheme(), "light"); } finally { junk.restore(); }
+});
+
+test("theme: only the visitor's own press of the theme button is kept; opening the map keeps nothing", () => {
+  const main = read("3d/main.js");
+  assert.strictEqual((main.match(/persist: true/g) || []).length, 1, "one place saves a theme");
+  assert.match(main, /\$\("theme-btn"\)\.addEventListener\("click", \(\) => \{[^}]*persist: true/s, "and it is the button's click");
+  assert.match(main, /stored: config\.mode === "local"/, "and only the local build's storage is ever used");
+  assert.match(main, /addEventListener\("change", [^\n]*deviceTheme\(\)/, "until then a change of the device's setting is followed");
+});
