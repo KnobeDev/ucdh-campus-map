@@ -314,25 +314,54 @@ function simplifyPath(points) {
   return out;
 }
 
+/** A binary heap of [cost, id], least cost first. */
+function heapPush(heap, item) {
+  let i = heap.length;
+  heap.push(item);
+  while (i > 0) {
+    const up = (i - 1) >> 1;
+    if (heap[up][0] <= item[0]) break;
+    heap[i] = heap[up];
+    i = up;
+  }
+  heap[i] = item;
+}
+function heapPop(heap) {
+  const top = heap[0], last = heap.pop();
+  const n = heap.length;
+  if (n === 0) return top;
+  let i = 0;
+  for (;;) {
+    let kid = 2 * i + 1;
+    if (kid >= n) break;
+    if (kid + 1 < n && heap[kid + 1][0] < heap[kid][0]) kid++;
+    if (heap[kid][0] >= last[0]) break;
+    heap[i] = heap[kid];
+    i = kid;
+  }
+  heap[i] = last;
+  return top;
+}
+
 function dijkstra(graph, start, end) {
-  const dist = {}, prev = {}, visited = new Set();
-  for (const id of Object.keys(graph)) dist[id] = Infinity;
-  dist[start] = 0;
-  // Simple priority loop (graphs are small enough that O(V^2) is fine)
-  const remaining = new Set(Object.keys(graph));
-  while (remaining.size) {
-    let u = null, best = Infinity;
-    for (const id of remaining) if (dist[id] < best) { best = dist[id]; u = id; }
-    if (u === null) break;
+  if (!graph[start] || !graph[end]) return null;
+  const dist = { [start]: 0 }, prev = {}, visited = new Set();
+  const heap = [[0, start]];
+  while (heap.length) {
+    const [d, u] = heapPop(heap);
+    if (visited.has(u)) continue; // an older, longer entry for a node already settled
     if (u === end) break;
-    remaining.delete(u); visited.add(u);
+    visited.add(u);
+    // A place is where a walk starts or ends, never a way through: a building's centre is
+    // tied to every one of its sides, so walked through it was a tunnel from wall to wall.
+    if (u !== start && graph[u].building) continue;
     for (const { id: v, w } of graph[u].neighbors) {
       if (visited.has(v)) continue;
-      const alt = dist[u] + w;
-      if (alt < dist[v]) { dist[v] = alt; prev[v] = u; }
+      const alt = d + w;
+      if (dist[v] === undefined || alt < dist[v]) { dist[v] = alt; prev[v] = u; heapPush(heap, [alt, v]); }
     }
   }
-  if (!isFinite(dist[end])) return null;
+  if (dist[end] === undefined) return null;
   const path = []; let cur = end;
   while (cur) { path.unshift(cur); cur = prev[cur]; }
   return { path, dist: dist[end] };
@@ -349,12 +378,26 @@ function nearestGridNode(g, x, y) {
   return best;
 }
 
-function buildRoute(fromId, toId) {
-  const g = buildGraph();
-  if (!g[fromId] || !g[toId]) return null;
+// The walking grid is the same for every route until the map's records change, and building
+// it is most of a route's cost: it is kept, and built again only when one of the lists it is
+// made from has been replaced (the edit store makes new lists on every change).
+let graphCache = null;
+function graphSources() {
+  return [window.BUILDINGS, window.CONSTRUCTION_ZONES, window.GRAPH_NODES, window.SHUTTLE_STOPS, window.POIS, window.BUS_STOPS, window.CONTEXT_RINGS, window.MAP_IMG];
+}
+function walkingGraph() {
+  const sources = graphSources();
+  if (!graphCache || sources.some((s, i) => s !== graphCache.sources[i])) graphCache = { sources, graph: buildGraph() };
+  return graphCache.graph;
+}
 
+function buildRoute(fromId, toId) {
   // Read user-pinned waypoints for this route, if any.
   const pins = (window.routePinStore?.get(fromId, toId)) || [];
+  // Pins are added to the grid as one-off points, so a pinned route has a grid of its own.
+  const g = pins.length ? buildGraph() : walkingGraph();
+  if (!g[fromId] || !g[toId]) return null;
+
   // For each pin, register it as a one-off node and snap it to the nearest grid node.
   const pinIds = [];
   pins.forEach((p, i) => {
