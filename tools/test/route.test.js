@@ -67,3 +67,15 @@ test("route: the 2D expiry rule — a zone is active until its endDate has passe
   assert.ok(!core.isZoneActive({ endDate: "2026-09-08" }, "2026-09-09"));
   assert.ok(core.isZoneActive({ endDate: null }, "2026-09-09"));
 });
+
+test("route: with no day given, a zone lasts to the end of its last day on the campus's own calendar", async (t) => {
+  const { core, data } = await load();
+  const zone = { endDate: "2026-12-31" };
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-01T00:30:00Z") }); // 4:30 pm on 31 December in Sacramento
+  assert.ok(core.isZoneActive(zone), "the zone ended at 4 pm on its last day");
+  const [x, z] = data.paths.find((p) => p.kind === "foot").pts[0];
+  const ring = [[x - 5, z - 5], [x + 5, z - 5], [x + 5, z + 5], [x - 5, z + 5]];
+  assert.strictEqual(core.buildRouteGraph(data.paths, { construction: [{ ring, ...zone }] }).activeZones, 1);
+  t.mock.timers.setTime(new Date("2027-01-01T08:00:00Z").getTime()); // midnight in Sacramento
+  assert.ok(!core.isZoneActive(zone), "the zone outlived its last day");
+});

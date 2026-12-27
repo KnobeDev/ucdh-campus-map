@@ -194,3 +194,21 @@ test("app-config: a file that never arrives is the site-safe set, within the tim
     console.warn = warn;
   }
 });
+
+test("map-mode: the campus's own calendar day is Sacramento's, and the map's state carries it", async () => {
+  assert.strictEqual(MapMode.campusToday(new Date("2027-01-01T00:01:00Z")), "2026-12-31", "4:01 pm on 31 December in Sacramento");
+  assert.strictEqual(MapMode.campusToday(new Date("2027-01-01T07:59:00Z")), "2026-12-31");
+  assert.strictEqual(MapMode.campusToday(new Date("2027-01-01T08:00:00Z")), "2027-01-01");
+  assert.strictEqual(MapMode.campusToday(new Date("2026-07-01T06:59:00Z")), "2026-06-30", "summer time");
+  assert.strictEqual(MapMode.campusToday(new Date("2026-07-01T07:00:00Z")), "2026-07-01");
+  assert.match(MapMode.campusToday(), /^\d{4}-\d{2}-\d{2}$/);
+  // The same day the 3D map counts by (3d/caution-core.js).
+  const { campusToday } = await import(pathToFileURL(path.join(ROOT, "3d", "caution-core.js")).href);
+  for (let h = 0; h < 72; h++) {
+    const at = new Date(Date.UTC(2026, 10, 1, h)); // across the end of summer time
+    assert.strictEqual(MapMode.campusToday(at), campusToday(at), at.toISOString());
+  }
+  const state = MapMode.start({ document: { baseURI: "http://localhost/" } }, { importParser: async () => ({ loadAppConfig: async () => ({ mode: "site" }) }) });
+  await state.ready;
+  assert.strictEqual(state.campusToday(new Date("2027-01-01T00:01:00Z")), "2026-12-31");
+});

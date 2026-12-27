@@ -117,3 +117,11 @@ test("the site map is applied from its own document and checked before anything 
   const order = ["window.editStore.loadSite(built.edits)", "window.SiteData.applied(built, window.BUILDINGS)", "root.render(<App basemap={basemap} />)"].map((s) => app.indexOf(s));
   assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2], String(order));
 });
+
+test("a closure lasts to the end of its last day in Sacramento on the 2D map too", () => {
+  const store = read("edit-store.jsx");
+  const days = [...store.matchAll(/const today = (.+?);/g)].map((m) => m[1]);
+  assert.strictEqual(days.length, 2, "pruneExpiredZones and applyEdits each ask what day it is");
+  for (const day of days) assert.strictEqual(day, "window.MapMode.campusToday()");
+  assert.match(read("edit-toolbar.jsx"), /startDate: window\.MapMode\.campusToday\(\),/);
+});

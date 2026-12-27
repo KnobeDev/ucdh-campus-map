@@ -90,3 +90,16 @@ test("caution: repeated labels only land inside the polygon", async () => {
     assert.ok(onBar || onStub, `anchor ${x},${z} is outside the L`);
   }
 });
+
+test("caution: the campus's own calendar day is Sacramento's, whatever the clock's zone", async () => {
+  const { campusToday } = await import(CORE);
+  // 3:59 pm and 4:01 pm on 31 December in Sacramento: UTC has moved on to 1 January, the campus has not.
+  assert.strictEqual(campusToday(new Date("2026-12-31T23:59:00Z")), "2026-12-31");
+  assert.strictEqual(campusToday(new Date("2027-01-01T00:01:00Z")), "2026-12-31");
+  assert.strictEqual(campusToday(new Date("2027-01-01T07:59:00Z")), "2026-12-31", "a minute before midnight");
+  assert.strictEqual(campusToday(new Date("2027-01-01T08:00:00Z")), "2027-01-01", "midnight");
+  // Summer time: midnight is 07:00 UTC.
+  assert.strictEqual(campusToday(new Date("2026-07-01T06:59:00Z")), "2026-06-30");
+  assert.strictEqual(campusToday(new Date("2026-07-01T07:00:00Z")), "2026-07-01");
+  assert.match(campusToday(), /^\d{4}-\d{2}-\d{2}$/);
+});
