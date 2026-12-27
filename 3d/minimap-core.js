@@ -54,9 +54,10 @@ export function initialPanelOpen(saved, viewportWidth) {
   return viewportWidth >= NARROW_PX;
 }
 
-/** A saved choice ("yes" / "no") wins; with none, the inset map is shown unless the window is short. */
+/** A saved Hide ("no") wins. Otherwise the inset map is shown unless the window is short: a
+ *  saved Show map ("yes") was most likely pressed on a taller window, and on a short one the map
+ *  would lie over the Menu button on load. Show map still opens it for the visit. */
 export function initialMapShown(saved, viewportHeight) {
-  if (saved === "yes") return true;
   if (saved === "no") return false;
   return viewportHeight >= SHORT_PX;
 }

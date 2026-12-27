@@ -49,10 +49,16 @@ function page({ href = PAGE_URL, lobby = null } = {}) {
   return {
     win, loading, errorListeners,
     advance(ms) {
-      now += ms;
-      for (const [id, t] of [...timers].sort((a, b) => a[1].at - b[1].at)) {
-        if (t.at <= now) { timers.delete(id); t.fn(); }
+      // every timer due by then fires in order at its own time, one set by another included
+      const until = now + ms;
+      for (;;) {
+        const due = [...timers].filter(([, t]) => t.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        timers.delete(due[0]);
+        now = due[1].at;
+        due[1].fn();
       }
+      now = until;
     },
     /** Fire an "error" event as the browser does, at the capture phase on window. */
     error(event) { for (const { fn } of errorListeners) fn({ target: win, ...event }); },

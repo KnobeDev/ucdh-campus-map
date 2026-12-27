@@ -191,8 +191,10 @@ export function createMinimap({ data, hospital, construction, player, overhead, 
   // Shown unless the visitor hid it, or, while they have not chosen, the window is too short for
   // it and the Menu row together (400% zoom): there it waits as its Show map button.
   const savedShown = prefs.get(KEYS.shown);
-  let chose = savedShown === "yes" || savedShown === "no";
   let shown = initialMapShown(savedShown, innerHeight);
+  // a saved Show map that a short window set aside is not this visit's choice: the map comes
+  // back with the room for it
+  let chose = savedShown === "no" || (savedShown === "yes" && shown);
   let clock = DRAW_EVERY; // draw on the first update
   let view = null; // the last transform, so a click lands where it was drawn
 
