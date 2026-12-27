@@ -64,3 +64,33 @@ test("every building's name on the map at once: none is drawn over another", () 
   // Zoomed in, the letters are a third of the size in map units, and nearly every name fits.
   assert.ok(win.placeMapLabels(wanted, 4).length >= wanted.length - 3);
 });
+
+// A name whose building is near the edge of the view was cut off by the map's frame
+// ("ehavioral Health" at the left edge, "Sac Employmen" at the right; 2026-12-27).
+test("a name near the edge of the view is moved inside it, and one whose place is outside the view is not drawn half in", () => {
+  const view = { x0: 0, y0: 0, x1: 400, y1: 300 };
+  const whole = (p) => p.box.x0 >= view.x0 && p.box.x1 <= view.x1 && p.box.y0 >= view.y0 && p.box.y1 <= view.y1;
+  const mid = (key, text, x, y) => ({ key, text, spots: [{ x, y, anchor: "middle" }] });
+  const placed = Array.from(win.placeMapLabels([
+    mid("left", "Behavioral Health", 20, 100),   // would start 41 units left of the view
+    mid("right", "Sac Employment", 390, 150),
+    mid("top", "Cancer N", 200, 3),
+    mid("fine", "ACC", 200, 200),
+    mid("out", "Shriners Hospital", -10, 250),   // its place is outside the view: half a name helps nobody
+    mid("gone", "Far Away", 900, 900),           // wholly outside: as before (it cannot be seen)
+  ], 12, [], view));
+  const by = new Map(placed.map((p) => [p.key, p]));
+  for (const key of ["left", "right", "top", "fine"]) assert.ok(by.has(key) && whole(by.get(key)), `${key} is whole inside the view ${JSON.stringify(by.get(key))}`);
+  assert.ok(by.get("left").x > 20 && by.get("right").x < 390 && by.get("top").y > 3, "moved inward, not shrunk");
+  assert.deepStrictEqual([by.get("fine").x, by.get("fine").y], [200, 200], "a name with room stays on its place");
+  assert.ok(!by.has("out"), "not drawn half in");
+  assert.ok(by.has("gone"));
+  // moved names still keep off each other
+  const two = Array.from(win.placeMapLabels([mid("a", "Behavioral Health", 20, 100), mid("b", "Behavioral Annex", 30, 104)], 12, [], view));
+  assert.deepStrictEqual(two.map((p) => p.key), ["a"]);
+  // a name wider than the view cannot be moved inside it: it stays on its place
+  const wide = Array.from(win.placeMapLabels([mid("w", "A Very Long Name Indeed For A Narrow View", 30, 100)], 12, [], { x0: 0, y0: 0, x1: 100, y1: 300 }));
+  assert.strictEqual(wide[0].x, 30);
+  // with no view given, nothing changes
+  assert.strictEqual(Array.from(win.placeMapLabels([mid("left", "Behavioral Health", 20, 100)], 12))[0].x, 20);
+});
