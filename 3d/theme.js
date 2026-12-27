@@ -37,10 +37,12 @@ export const PALETTES = {
     ground: 0x1a2419,
     hemiSky: 0x2b3a5c, hemiGround: 0x151c16, hemiIntensity: 0.65,
     sunColor: 0x9db8e8, sunIntensity: 0.7,
-    // Moonlit walkways glow faintly so the route network stays legible at night.
+    // Moonlit walkways glow faintly so the route network stays legible at night. Streets, service
+    // roads and car parks are lifted off the ground as far as they are by day (street 1.9:1; it
+    // was 1.0:1, the same near-black as the ground), and stay darker than any walkway.
     surfaces: {
-      foot: 0x938d7e, steps: 0x7a7466, cycle: 0x5f82a2, service: 0x2a2c32,
-      street: 0x1f2126, parking: 0x2e3036, green: 0x2f4526, pitch: 0x27401f,
+      foot: 0x938d7e, steps: 0x7a7466, cycle: 0x5f82a2, service: 0x3f4249,
+      street: 0x4a4d55, parking: 0x363940, green: 0x2f4526, pitch: 0x27401f,
       context: 0x232c1e,
     },
     surfaceEmissive: { foot: [0x2a2620, 0.35], cycle: [0x14263a, 0.45] },
