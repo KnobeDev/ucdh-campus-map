@@ -4,6 +4,56 @@
 
 const { useState, useEffect, useRef } = React;
 
+// ---- Map labels (no JSX from here to the end marker: tools/test/map2d-harness.js runs this part in node) ----
+const LABEL_PX = 12;      // a name's letter height on screen, whatever the zoom
+const LABEL_CHAR = 0.6;   // a bold letter's width as a share of its height (an estimate, on the wide side)
+
+/**
+ * What a building is called on the map: the data's own short label where it has one, else its
+ * name. Never a cut of its letter code ("AS" was four different buildings). Two places with
+ * the same short name are told apart by their codes.
+ * @param b a building record
+ * @param all every building record (window.BUILDINGS)
+ */
+function mapLabelOf(b, all) {
+  const own = (x) => {
+    const label = typeof x.label === "string" ? x.label.trim() : "";
+    // "Custom Label" is what the editor's label box holds before anyone fills it in.
+    return label && !/^custom label$/i.test(label) ? label : String(x.name || x.code || "").trim();
+  };
+  const text = own(b);
+  return (all || []).some(o => o.code !== b.code && own(o) === text) ? `${text} (${b.code})` : text;
+}
+
+/**
+ * Which labels are drawn, and where, so none is on top of another. Taken in the order given:
+ * each goes to the first of its spots that is free, and is left off when none is.
+ * @param wanted [{ key, text, spots: [{ x, y, anchor: "start" | "middle" | "end" }] }]: y is the
+ *   middle of the line of text
+ * @param size the letter height, in map units
+ * @param taken boxes ({ x0, y0, x1, y1 }) already drawn on, which no label may cover
+ * @returns [{ key, text, x, y, anchor, box: { x0, y0, x1, y1 } }]
+ */
+function placeMapLabels(wanted, size, taken = []) {
+  const placed = taken.map(box => ({ fixed: true, box }));
+  const pad = size * 0.2;
+  for (const want of wanted) {
+    const width = want.text.length * LABEL_CHAR * size;
+    for (const spot of want.spots) {
+      const x0 = spot.anchor === "middle" ? spot.x - width / 2 : (spot.anchor === "end" ? spot.x - width : spot.x);
+      const box = { x0: x0 - pad, y0: spot.y - size * 0.6 - pad, x1: x0 + width + pad, y1: spot.y + size * 0.6 + pad };
+      if (placed.some(p => box.x0 < p.box.x1 && p.box.x0 < box.x1 && box.y0 < p.box.y1 && p.box.y0 < box.y1)) continue;
+      placed.push({ key: want.key, text: want.text, x: spot.x, y: spot.y, anchor: spot.anchor, box });
+      break;
+    }
+  }
+  return placed.filter(p => !p.fixed);
+}
+
+window.mapLabelOf = mapLabelOf;
+window.placeMapLabels = placeMapLabels;
+// ---- end of map labels ----
+
 // The outline of a place the "Filter map" chips matched (measured in tools/test/site-data.test.js).
 const MATCH_INK = window.DrawnBasemap.INK.match;
 
@@ -20,6 +70,17 @@ function CampusMap({
   const W = window.MAP_IMG.w, H = window.MAP_IMG.h;
   const [vb, setVb] = useState({ x: 0, y: 0, w: W, h: H });
   const dragRef = useRef(null);
+  // The map's size on screen, so a name is drawn at one size whatever the zoom (below).
+  const [pane, setPane] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const measure = () => {
+      const r = svgRef.current?.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) setPane(p => (p.w === r.width && p.h === r.height ? p : { w: r.width, h: r.height }));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
   // Whether the pointer that just came up had dragged the map: read by the click that follows
   // (the drag itself is over by then), so a pan that ends on a building does not open it.
   const draggedRef = useRef(false);
@@ -112,6 +173,54 @@ function CampusMap({
   }, [route]);
 
   const isFiltered = (cat) => filters.size === 0 || filters.has(cat);
+
+  // Names on the map: the points of interest of the layers that are on, then (with "Building
+  // names" on) the buildings, the selected one first and then the largest. Letters keep one
+  // size on screen, so zooming in makes room for more of them; a name with no free place is
+  // left off the map (it is in the list beside it).
+  const poiShown = (p) => {
+    const layer = (window.poiTypeOf ? window.poiTypeOf(p) : { layer: "pois" }).layer;
+    if (layer === "events") return showEvents;
+    if (layer === "accessibility") return showAccessibility;
+    if (layer === "parkingBikes") return showParkingBikes;
+    if (layer === "valet") return showValet;
+    return showPois;
+  };
+  const drawPois = !(editMode && editSubMode === "pois");
+  const unitsPerPx = pane.w > 0 ? Math.max(vb.w / pane.w, vb.h / pane.h) : 1;
+  const labelSize = LABEL_PX * unitsPerPx;
+  const beside = (x, y, gap) => [
+    { x: x + gap, y, anchor: "start" }, { x: x - gap, y, anchor: "end" },
+    { x, y: y + gap + labelSize * 0.6, anchor: "middle" }, { x, y: y - gap - labelSize * 0.6, anchor: "middle" },
+  ];
+  const labelsWanted = [];
+  if (drawPois) {
+    for (const p of (window.POIS || [])) {
+      if (p.name && poiShown(p)) labelsWanted.push({ key: `poi_${p.id}`, text: p.name, spots: beside(p.x, p.y, 14) });
+    }
+  }
+  if (showLabels && !(editMode && editSubMode === "hotspots")) {
+    const area = (b) => { const box = window.buildingBBox(b); return b.marker ? 0 : box.w * box.h; };
+    [...window.BUILDINGS]
+      .filter(b => isFiltered(b.cat))
+      .sort((a, b) => (b.code === selectedId) - (a.code === selectedId) || area(b) - area(a))
+      .forEach(b => {
+        const c = window.buildingCentroid(b);
+        const text = mapLabelOf(b, window.BUILDINGS);
+        // on its middle, or a line lower or higher when that is taken
+        const within = [0, 1.5, -1.5].map(lines => ({ x: c.cx, y: c.cy + lines * labelSize, anchor: "middle" }));
+        labelsWanted.push({ key: `b_${b.code}`, text, spots: b.marker ? beside(c.cx, c.cy, 11) : within });
+      });
+  }
+  // The word CONSTRUCTION over each closure is drawn already (below): names keep off it.
+  const closureWords = showConstruction && !(editMode && editSubMode === "construction")
+    ? (window.CONSTRUCTION_ZONES || []).filter(z => z.points && z.points.length >= 3).map(z => {
+        const cx = z.points.reduce((sum, p) => sum + p[0], 0) / z.points.length;
+        const cy = z.points.reduce((sum, p) => sum + p[1], 0) / z.points.length;
+        return { x0: cx - 44, y0: cy - 7, x1: cx + 44, y1: cy + 7 };
+      })
+    : [];
+  const mapLabels = placeMapLabels(labelsWanted, labelSize, closureWords);
 
   // The map is a picture to a screen reader: its shapes are mouse and touch conveniences, and
   // everything they do is in the sidebar's lists. So it is named as an image that says where
@@ -228,17 +337,19 @@ function CampusMap({
                 stroke={isSel ? "#022851" : (matched ? MATCH_INK : (isHov ? catColor : (showHotspots ? `${catColor}55` : "transparent")))}
                 strokeWidth={isSel ? (matched ? 4.5 : 3) : (matched ? (isHov ? 3 : 2.5) : (isHov ? 2 : 1))}
                 strokeLinejoin="round" />
-              {/* Code badge */}
-              {(isSel || isHov || showLabels) && bbox.w >= 40 && (
-                <g pointerEvents="none">
-                  <circle cx={bbox.x + bbox.w/2} cy={bbox.y - 12} r="11"
+              {/* The letter code of the selected place, or the one under the pointer: all of
+                  it, in a pill as wide as it needs. (Names are the "Building names" layer, below.) */}
+              {(isSel || isHov) && (
+                <g pointerEvents="none" className="bldg-badge">
+                  <rect x={bbox.x + bbox.w/2 - (b.code.length > 2 ? 4 + b.code.length * 3.6 : 11)} y={bbox.y - 23}
+                    width={b.code.length > 2 ? 8 + b.code.length * 7.2 : 22} height="22" rx="11"
                     fill={isSel ? "#022851" : "white"}
                     stroke={isSel ? "white" : catColor}
                     strokeWidth="2" />
                   <text x={bbox.x + bbox.w/2} y={bbox.y - 11} textAnchor="middle" dominantBaseline="middle"
                     fill={isSel ? "white" : "#022851"}
                     fontSize="11" fontWeight="800">
-                    {b.code.length > 2 ? b.code.slice(0,2) : b.code}
+                    {b.code}
                   </text>
                 </g>
               )}
@@ -310,27 +421,22 @@ function CampusMap({
 
         {/* POIs — each type belongs to a layer; show only when its toggle is on.
             Edit-overlay handles rendering+interaction in pois submode, so skip here. */}
-        {!(editMode && editSubMode === "pois") && (window.POIS || [])
-          .filter(p => {
-            const layer = (window.poiTypeOf ? window.poiTypeOf(p) : { layer: "pois" }).layer;
-            if (layer === "pois") return showPois;
-            if (layer === "events") return showEvents;
-            if (layer === "accessibility") return showAccessibility;
-            if (layer === "parkingBikes") return showParkingBikes;
-            if (layer === "valet") return showValet;
-            return showPois;
-          })
-          .map(p => (
-            <g key={p.id} pointerEvents="none">
-              <window.POIMarker x={p.x} y={p.y} selected={false} type={p.type} />
-              {p.name && (
-                <text x={p.x + 14} y={p.y + 4} fontSize="11" fontWeight="700" fill="#022851"
-                  style={{ paintOrder: "stroke", stroke: "white", strokeWidth: 3 }}>
-                  {p.name}
-                </text>
-              )}
-            </g>
+        {drawPois && (window.POIS || []).filter(poiShown).map(p => (
+          <g key={p.id} pointerEvents="none">
+            <window.POIMarker x={p.x} y={p.y} selected={false} type={p.type} />
+          </g>
+        ))}
+
+        {/* Names: points of interest and buildings, placed so none covers another (above). */}
+        <g pointerEvents="none">
+          {mapLabels.map(l => (
+            <text key={l.key} className="map-label" x={l.x} y={l.y} textAnchor={l.anchor} dominantBaseline="middle"
+              fontSize={labelSize} fontWeight="700" fill="#022851"
+              style={{ paintOrder: "stroke", stroke: "white", strokeWidth: labelSize * 0.28, strokeLinejoin: "round" }}>
+              {l.text}
+            </text>
           ))}
+        </g>
 
         {/* Route */}
         {route && (

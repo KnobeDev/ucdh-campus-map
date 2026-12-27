@@ -33,14 +33,17 @@ test("labels that would land on each other: the first keeps its place, the next 
   const at = (key, text, x, y) => ({ key, text, spots: [{ x, y, anchor: "start" }, { x, y, anchor: "end" }] });
   const placed = Array.from(win.placeMapLabels([
     at("a", "Main Hospital Bike Locker", 100, 100),
-    at("b", "Main Hospital Bike Repair Station", 104, 102), // on top of a: goes to its other side
-    at("c", "Main Hospital Valet", 102, 101),               // both sides taken: left off
+    at("b", "Main Hospital Bike Repair Station", 90, 102), // on top of a: goes to its other side
+    at("c", "Main Hospital Valet", 95, 101),               // both sides taken: left off
     at("d", "Far Away", 600, 400),
   ], 12));
   assert.deepStrictEqual(placed.map((p) => `${p.key}:${p.anchor}`), ["a:start", "b:end", "d:start"]);
   for (let i = 0; i < placed.length; i++) {
     for (let j = i + 1; j < placed.length; j++) assert.ok(!overlap(placed[i].box, placed[j].box), `${placed[i].key} and ${placed[j].key}`);
   }
+  // What is drawn on the map already (the word over a closure) is kept clear of, and is not handed back.
+  const clearOf = Array.from(win.placeMapLabels([at("a", "Cal Tower", 100, 100)], 12, [{ x0: 105, y0: 95, x1: 180, y1: 105 }]));
+  assert.deepStrictEqual(clearOf.map((p) => `${p.key}:${p.anchor}`), ["a:end"]);
   // Smaller letters take less room: what collided at one size fits at a third of it.
   const small = Array.from(win.placeMapLabels([at("a", "Main Hospital Bike Locker", 100, 100), { key: "c", text: "Main Hospital Valet", spots: [{ x: 100, y: 108, anchor: "start" }] }], 4));
   assert.strictEqual(small.length, 2);

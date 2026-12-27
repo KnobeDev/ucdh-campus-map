@@ -192,7 +192,7 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
     const far = await mapLabels(page);
     assert.ok(far.length >= 25, `${far.length} names with the whole campus in view`);
     const words = far.map((l) => l.text);
-    assert.ok(words.includes("Medical Center") && words.includes("Cancer N") && words.includes("P3"), words.join(", "));
+    assert.ok(words.includes("Medical Center") && words.includes("ACC") && words.includes("P3"), words.join(", "));
     assert.ok(!words.includes("AS") && !words.includes("SE") && !words.includes("Custom Label"), "no cut-down code, no placeholder");
     assert.strictEqual(new Set(words).size, words.length, "no two the same");
     assert.deepStrictEqual(overlapping(far), []);
