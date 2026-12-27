@@ -29,14 +29,14 @@ function fakeElement(tagName, props = {}) {
 }
 
 /** The page boot-guard.js sees: #loading, a clock, error listeners and location. */
-function page({ href = PAGE_URL } = {}) {
+function page({ href = PAGE_URL, lobby = null } = {}) {
   let now = 0;
   let nextId = 1;
   const timers = new Map();
   const errorListeners = [];
   const loading = fakeElement("P", { textContent: LOADING_TEXT });
   const win = {
-    document: { getElementById: (id) => (id === "loading" ? loading : null) },
+    document: { getElementById: (id) => (id === "loading" ? loading : id === "lobby" ? lobby : null) },
     location: { href, hostname: new URL(href).hostname },
     addEventListener(type, fn, capture) { if (type === "error") errorListeners.push({ fn, capture }); },
     setTimeout(fn, ms) { const id = nextId++; timers.set(id, { fn, at: now + ms }); return id; },
@@ -146,4 +146,30 @@ test("boot guard: the 20 s line is unchanged", () => {
   up.loading.hidden = true;
   up.advance(20_000);
   assert.strictEqual(up.loading.textContent, LOADING_TEXT, "not once the map is up");
+});
+
+// The door (#lobby, a dialog) opens while the data downloads and waits for the visitor. Reading
+// it for more than 20 s is not a stalled page: the line said "Still loading after 20s — this
+// usually means a cached broken file" behind the door, to anyone who took their time (2026-12-26).
+test("boot guard: the 20 s line waits while the door is open, and counts from when it closes", () => {
+  const lobby = fakeElement("DIALOG", { open: false });
+  const p = page({ lobby });
+  const wait = (seconds) => { for (let i = 0; i < seconds; i++) p.advance(1000); };
+  wait(3);
+  lobby.open = true; // the door opens once the build's switches are read
+  wait(57);
+  assert.strictEqual(p.loading.textContent, LOADING_TEXT, "a minute at the door is not a stalled page");
+  lobby.open = false; // Start exploring
+  wait(19);
+  assert.strictEqual(p.loading.textContent, LOADING_TEXT, "the scene has 20 s to come up after the door");
+  wait(2);
+  assert.match(p.loading.textContent, /^Still loading after 20s/, "a map that never comes up after the door is still reported");
+
+  const up = page({ lobby: fakeElement("DIALOG", { open: true }) });
+  const lobbyUp = up.win.document.getElementById("lobby");
+  for (let i = 0; i < 30; i++) up.advance(1000);
+  lobbyUp.open = false;
+  up.loading.hidden = true; // the map came up
+  for (let i = 0; i < 30; i++) up.advance(1000);
+  assert.strictEqual(up.loading.textContent, LOADING_TEXT, "and nothing is written once the map is up");
 });
