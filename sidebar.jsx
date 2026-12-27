@@ -148,6 +148,11 @@ function Sidebar({
     document.getElementById(TAB_IDS[next])?.focus();
   };
 
+  // A Layers switch is offered only when the map has something of that kind to draw: one that
+  // moves nothing reads as a broken map. (They come back when the data gains an event or a crosswalk.)
+  const hasEvents = (window.POIS || []).some(p => (window.poiTypeOf ? window.poiTypeOf(p).layer : "pois") === "events");
+  const hasCrosswalks = (window.CROSSWALKS || []).length > 0;
+
   const selected = selectedId ? window.BUILDINGS.find(b => b.code === selectedId) : null;
   const isParkingSelected = selected && selected.cat === "parking";
 
@@ -354,13 +359,13 @@ function Sidebar({
                 <div className="sb-toggles">
                   <Toggle label="Shuttle stops" checked={showShuttle} onChange={setShowShuttle} />
                   <Toggle label="Points of interest" checked={showPois} onChange={setShowPois} />
-                  <Toggle label="Events" checked={showEvents} onChange={setShowEvents} />
+                  {hasEvents && <Toggle label="Events" checked={showEvents} onChange={setShowEvents} />}
                   <Toggle label="Accessible parking and drop-off" checked={showAccessibility} onChange={setShowAccessibility} />
                   <Toggle label="Parking & bikes" checked={showParkingBikes} onChange={setShowParkingBikes} />
                   <Toggle label="Valet" checked={showValet} onChange={setShowValet} />
                   <Toggle label="Construction" checked={showConstruction} onChange={setShowConstruction} />
                   <Toggle label="Building entrances" checked={showEntrances} onChange={setShowEntrances} />
-                  <Toggle label="Crosswalks" checked={showCrosswalks} onChange={setShowCrosswalks} />
+                  {hasCrosswalks && <Toggle label="Crosswalks" checked={showCrosswalks} onChange={setShowCrosswalks} />}
                   <Toggle label="Building names" checked={showLabels} onChange={setShowLabels} />
                   <Toggle label="Reduce animation" checked={!!reduceMotion} onChange={setReduceMotion} />
                 </div>
