@@ -14,7 +14,7 @@ import { AREA_KIND } from "./ground.js?v=8";
 import { wallSegments } from "./interior-core.js?v=4";
 import {
   viewTransform, headingAngle, ZOOM_LEVELS, DEFAULT_ZOOM, stepZoom,
-  normalizeCorner, otherCorner, cssHex, prefs,
+  normalizeCorner, otherCorner, cssHex, prefs, initialMapShown,
 } from "./minimap-core.js?v=1";
 
 const DRAW_EVERY = 1 / 15; // seconds: smooth for a follow-map, and cheap
@@ -188,7 +188,11 @@ export function createMinimap({ data, hospital, construction, player, overhead, 
 
   let corner = normalizeCorner(prefs.get(KEYS.corner));
   let zoom = stepZoom(Number(prefs.get(KEYS.zoom) ?? DEFAULT_ZOOM), 0);
-  let shown = prefs.get(KEYS.shown) !== "no";
+  // Shown unless the visitor hid it, or, while they have not chosen, the window is too short for
+  // it and the Menu row together (400% zoom): there it waits as its Show map button.
+  const savedShown = prefs.get(KEYS.shown);
+  let chose = savedShown === "yes" || savedShown === "no";
+  let shown = initialMapShown(savedShown, innerHeight);
   let clock = DRAW_EVERY; // draw on the first update
   let view = null; // the last transform, so a click lands where it was drawn
 
@@ -387,12 +391,14 @@ export function createMinimap({ data, hospital, construction, player, overhead, 
   });
   $("minimap-hide").addEventListener("click", () => {
     shown = false;
+    chose = true;
     prefs.set(KEYS.shown, "no");
     layout();
     showBtn.focus(); // the pressed button just disappeared; don't drop focus to <body>
   });
   showBtn.addEventListener("click", () => {
     shown = true;
+    chose = true;
     prefs.set(KEYS.shown, "yes");
     layout();
     $("minimap-hide").focus();
@@ -403,7 +409,20 @@ export function createMinimap({ data, hospital, construction, player, overhead, 
     const w = view.toWorld(e.clientX - r.left, e.clientY - r.top);
     onLookAt(w.x, w.z);
   });
-  addEventListener("resize", () => { reserve(); clock = DRAW_EVERY; });
+  addEventListener("resize", () => {
+    // Until the visitor chooses, the default follows the window: zooming to 400% after the map
+    // is up must not leave it lying over the Menu button. Focus goes with it, never to the page.
+    const fits = initialMapShown(null, innerHeight);
+    if (!chose && fits !== shown) {
+      const within = root.contains(document.activeElement);
+      shown = fits;
+      layout();
+      if (within) (shown ? $("minimap-hide") : showBtn).focus();
+      return;
+    }
+    reserve();
+    clock = DRAW_EVERY;
+  });
 
   return {
     layout,

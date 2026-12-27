@@ -154,8 +154,12 @@ main { position: fixed; inset: 0; }
 #minimap { position: fixed; z-index: 30; }
 #minimap.corner-bottom-left { left: 12px; bottom: 12px; }
 #minimap.corner-top-right { right: 12px; top: 12px; }
+/* max-height: opened by choice on a window shorter than itself, it scrolls inside itself and
+   never runs off the top of the screen (SC 1.4.10); 4.5rem is its padding, the credit under it
+   and the 12px kept from each edge. */
 #minimap-panel { width: var(--mm-size); padding: 0.4rem; background: var(--panel); border: 1px solid var(--panel-border);
-  border-radius: 0.75rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
+  border-radius: 0.75rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  max-height: calc(100vh - 4.5rem); max-height: calc(100dvh - 4.5rem); overflow-y: auto; }
 /* Two fixed rows (title + scale, then controls) so nothing wraps raggedly at any width. */
 .mm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; margin: 0 0.2rem 0.3rem; }
 .mm-title { margin: 0; font-size: 0.9rem; }

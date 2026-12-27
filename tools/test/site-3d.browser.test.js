@@ -856,6 +856,9 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     // Clear of the panel and the inset map, in both corners, at desktop, phone and short sizes.
     for (const [vw, vh] of [[1100, 760], [375, 812], [800, 300]]) {
       await page.setViewportSize({ width: vw, height: vh });
+      // On a window this short the inset map steps aside to its Show map button until the
+      // visitor chooses (tools/test/hud.browser.test.js); opened by choice, the gauges clear it.
+      if (await page.locator("#minimap-show").isVisible()) { await page.locator("#minimap-show").click(); await page.locator("#scene").focus(); }
       for (const corner of ["first", "moved"]) {
         if (corner === "moved") { await page.locator("#minimap-move").click(); await page.locator("#scene").focus(); }
         await page.waitForTimeout(400); // the gauges re-measure the panel and the map a few times a second

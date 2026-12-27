@@ -11,6 +11,10 @@ export const DEFAULT_ZOOM = 1;
 /** Below this viewport width the side panel starts collapsed. */
 export const NARROW_PX = 700;
 export const CORNERS = ["bottom-left", "top-right"];
+/** Below this viewport height the inset map starts as its Show map button: the Menu row ends
+ *  64 px down and the map, at its smallest, is about 250 px tall with its buttons and credit, so
+ *  on a shorter window (a desktop at 400% zoom is 256 to 270 px tall) it would lie over Menu. */
+export const SHORT_PX = 340;
 
 /**
  * World <-> inset pixels for a view centred on (cx, cz) showing `across`
@@ -48,6 +52,13 @@ export function initialPanelOpen(saved, viewportWidth) {
   if (saved === "open") return true;
   if (saved === "closed") return false;
   return viewportWidth >= NARROW_PX;
+}
+
+/** A saved choice ("yes" / "no") wins; with none, the inset map is shown unless the window is short. */
+export function initialMapShown(saved, viewportHeight) {
+  if (saved === "yes") return true;
+  if (saved === "no") return false;
+  return viewportHeight >= SHORT_PX;
 }
 
 /** 0x002855 -> "#002855": theme.js palettes are three.js hex numbers. */
