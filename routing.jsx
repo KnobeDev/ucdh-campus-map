@@ -122,8 +122,13 @@ function buildGraph() {
   const obstacles = buildings.filter(b => !PASSABLE_CATS.has(b.cat) && !b.marker);
   // One obstacle per outline: a building of several parts (the site build's Medical Center
   // is three OpenStreetMap buildings) blocks with every one of them.
+  // Each is checked by its outline as drawn (`ring`) and by that outline pushed out a little
+  // (`poly`): pushing every corner away from the middle draws a notched outline IN at places,
+  // so the wider shape alone let a line clip the real wall.
   const obstaclePolys = obstacles.flatMap(b => buildingRings(b).map(ring => ({
     code: b.code,
+    wall: true, // a building's, not a closure's
+    ring,
     poly: inflatePoly(ring, GRID_MARGIN),
     aabb: ringAABB(ring, GRID_MARGIN + 4),
   })));
@@ -136,6 +141,7 @@ function buildGraph() {
     const xs = poly.map(p => p.x), ys = poly.map(p => p.y);
     obstaclePolys.push({
       code: `CZ_${z.id}`,
+      ring: poly,
       poly: inflatePoly(poly, GRID_MARGIN),
       aabb: {
         x1: Math.min(...xs) - GRID_MARGIN - 4,
@@ -158,7 +164,7 @@ function buildGraph() {
   function isWalkable(x, y) {
     for (const o of obstaclePolys) {
       if (x < o.aabb.x1 || x > o.aabb.x2 || y < o.aabb.y1 || y > o.aabb.y2) continue;
-      if (pointInPoly({ x, y }, o.poly)) return false;
+      if (pointInPoly({ x, y }, o.poly) || pointInPoly({ x, y }, o.ring)) return false;
     }
     return true;
   }
@@ -167,7 +173,7 @@ function buildGraph() {
       const sx1 = Math.min(p1.x, p2.x), sx2 = Math.max(p1.x, p2.x);
       const sy1 = Math.min(p1.y, p2.y), sy2 = Math.max(p1.y, p2.y);
       if (sx2 < o.aabb.x1 || sx1 > o.aabb.x2 || sy2 < o.aabb.y1 || sy1 > o.aabb.y2) continue;
-      if (segCrossesPolygon(p1, p2, o.poly)) return false;
+      if (segCrossesPolygon(p1, p2, o.poly) || segCrossesPolygon(p1, p2, o.ring)) return false;
     }
     return true;
   }
@@ -235,7 +241,11 @@ function buildGraph() {
       continue;
     }
     nodes[id] = { x: c.cx, y: c.cy, neighbors: [], building: b };
-    sidesOf[id] = sides.map((s, i) => {
+    // The last step, wall to centre, is drawn too: a side whose straight line to the centre
+    // cuts a neighbour's wall is left out, unless every side does.
+    const centre = { x: c.cx, y: c.cy };
+    const clear = sides.filter(s => !obstaclePolys.some(o => o.wall && o.code !== b.code && segCrossesPolygon(s, centre, o.ring)));
+    sidesOf[id] = (clear.length ? clear : sides).map((s, i) => {
       const sid = `BS_${b.code}_${i}`;
       const d = Math.hypot(s.x - c.cx, s.y - c.cy);
       nodes[sid] = { x: s.x, y: s.y, neighbors: [{ id, w: d }] };

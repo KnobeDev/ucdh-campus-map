@@ -50,7 +50,7 @@ test("Building K to the California Tower goes round the Medical Center, not thro
 });
 
 test("a building's centre, where its name, its pin and its routes go, is inside its own outline", () => {
-  const off = B.filter((b) => !b.marker).filter((b) => {
+  const off = Array.from(B).filter((b) => !b.marker).filter((b) => {
     const c = win.buildingCentroid(b);
     return !ringsOf(b).some((ring) => inRing([c.cx, c.cy], ring));
   });

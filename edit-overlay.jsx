@@ -680,12 +680,30 @@ window.buildingPath = function(b) {
   }
   return `M ${b.x} ${b.y} L ${b.x+b.w} ${b.y} L ${b.x+b.w} ${b.y+b.h} L ${b.x} ${b.y+b.h} Z`;
 };
-// Centroid for label placement
+// Centroid for label placement, the route pin and the end of a route: the average of the
+// outline's corners, which for an L-shaped outline can fall outside it (the California Tower's
+// fell inside the Medical Center). Then it is moved along its own row to the middle of the
+// nearest stretch that is inside.
 window.buildingCentroid = function(b) {
   if (b.points && b.points.length >= 3) {
+    const pts = b.points;
     let sx = 0, sy = 0;
-    for (const p of b.points) { sx += p[0]; sy += p[1]; }
-    return { cx: sx / b.points.length, cy: sy / b.points.length };
+    for (const p of pts) { sx += p[0]; sy += p[1]; }
+    const cx = sx / pts.length, cy = sy / pts.length;
+    // where the row through the average crosses the outline, left to right
+    const xs = [];
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > cy) !== (yj > cy)) xs.push(xi + (xj - xi) * (cy - yi) / (yj - yi));
+    }
+    xs.sort((p, q) => p - q);
+    let best = null;
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      if (cx >= xs[k] && cx <= xs[k + 1]) return { cx, cy }; // inside already
+      const mid = (xs[k] + xs[k + 1]) / 2;
+      if (best === null || Math.abs(mid - cx) < Math.abs(best - cx)) best = mid;
+    }
+    return { cx: best === null ? cx : best, cy };
   }
   return { cx: b.x + b.w/2, cy: b.y + b.h/2 };
 };
