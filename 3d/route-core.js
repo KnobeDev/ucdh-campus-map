@@ -9,6 +9,7 @@
 // Construction zones are cut exactly as the 2D router cuts them: a zone is
 // active until its endDate has passed (edit-store.jsx), and any edge that
 // touches an active zone is removed.
+import { campusToday } from "./caution-core.js?v=1";
 import { drumRing } from "./design-core.js?v=2";
 import { lineLength, pointAlong } from "./polyline-core.js?v=1";
 
@@ -53,7 +54,8 @@ const SWITCH_TRIES = 3; // ... of this many at most
 const key = (x, z) => `${Math.round(x * 100)},${Math.round(z * 100)}`;
 const ZONE_SAMPLE = 3; // metres between construction-zone probes along an edge
 
-export function isZoneActive(zone, today = new Date().toISOString().slice(0, 10)) {
+/** A closure is in force until its last day is over on the campus's own calendar. */
+export function isZoneActive(zone, today = campusToday()) {
   return !zone.endDate || zone.endDate >= today;
 }
 

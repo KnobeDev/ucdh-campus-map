@@ -84,6 +84,27 @@
     };
   }
 
+  var CAMPUS_ZONE = "America/Los_Angeles";
+  var PACIFIC_STANDARD_MS = -8 * 3600 * 1000; // used only where the browser cannot name the zone
+  var campusDay = null;
+
+  /** Today's date on the campus's own calendar, as YYYY-MM-DD. A closure's last day ends at
+   *  midnight in Sacramento wherever the visitor is: not at midnight UTC (4 pm on the campus)
+   *  and not at the visitor's own midnight. The 2D map's copy of campusToday in
+   *  3d/caution-core.js (this is a classic script and cannot import it); a test holds the
+   *  two to the same answer. */
+  function campusToday(now) {
+    now = now || new Date();
+    try {
+      campusDay = campusDay || new Intl.DateTimeFormat("en-CA", { timeZone: CAMPUS_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+      var part = {};
+      campusDay.formatToParts(now).forEach(function (p) { part[p.type] = p.value; });
+      return part.year + "-" + part.month + "-" + part.day;
+    } catch (e) {
+      return new Date(now.getTime() + PACIFIC_STANDARD_MS).toISOString().slice(0, 10);
+    }
+  }
+
   /** Decide the mode for `win`. The returned state is what the rest of the app reads.
    *  @param opts.importParser  test hook: how to import the parser (default: import())
    *  @param opts.fetchImpl     test hook: how app-config.js fetches its file
@@ -100,6 +121,8 @@
         if (!state.current || !state.current.storedEdits) return memory;
         try { return win.localStorage || memory; } catch (e) { return memory; }
       },
+      /** Today on the campus's own calendar (YYYY-MM-DD): the day closures are counted by. */
+      campusToday: campusToday,
     };
     state.ready = resolveMode({
       importParser: opts.importParser || function (url) { return import(url); },
@@ -114,5 +137,5 @@
     return state;
   }
 
-  return { modeFrom: modeFrom, resolveMode: resolveMode, start: start, PARSER: PARSER };
+  return { modeFrom: modeFrom, resolveMode: resolveMode, start: start, campusToday: campusToday, PARSER: PARSER };
 });

@@ -28,6 +28,25 @@ export function parseIsoDate(s) {
   return { y, m: mo, d };
 }
 
+const CAMPUS_ZONE = "America/Los_Angeles";
+const PACIFIC_STANDARD_MS = -8 * 3600 * 1000; // used only where the browser cannot name the zone
+let campusDay = null;
+
+/**
+ * Today's date on the campus's own calendar, as YYYY-MM-DD. A closure's last day ends at
+ * midnight in Sacramento wherever the visitor is: not at midnight UTC (4 pm on the campus)
+ * and not at the visitor's own midnight. map-mode.js has the 2D map's copy of this rule.
+ */
+export function campusToday(now = new Date()) {
+  try {
+    campusDay ||= new Intl.DateTimeFormat("en-CA", { timeZone: CAMPUS_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+    const part = Object.fromEntries(campusDay.formatToParts(now).map((p) => [p.type, p.value]));
+    return `${part.year}-${part.month}-${part.day}`;
+  } catch {
+    return new Date(now.getTime() + PACIFIC_STANDARD_MS).toISOString().slice(0, 10);
+  }
+}
+
 /** "2027-03-15" → "15 March 2027"; anything unparseable → null. */
 export function formatUntilDate(s) {
   const p = parseIsoDate(s);

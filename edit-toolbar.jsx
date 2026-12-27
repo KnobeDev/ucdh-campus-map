@@ -476,7 +476,7 @@ function ConstructionControls({ building, edits }) {
     } else {
       window.editStore.addConstructionZone(polyForBuilding(), {
         name,
-        startDate: new Date().toISOString().slice(0, 10),
+        startDate: window.MapMode.campusToday(),
         endDate: end,
         affects: [building.code],
       });

@@ -97,9 +97,10 @@ function defaultEdits() {
 }
 
 // Drop construction zones whose endDate is in the past so the routing graph
-// auto-recovers without a manual purge. Called on every read.
+// auto-recovers without a manual purge. Called on every read. "Past" is by the campus's
+// own calendar (MapMode.campusToday): a closure lasts to midnight in Sacramento on its last day.
 function pruneExpiredZones(edits) {
-  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD lexicographic compare
+  const today = window.MapMode.campusToday(); // YYYY-MM-DD lexicographic compare
   const zones = edits.constructionZones || {};
   const keep = {};
   let removed = 0;
@@ -156,7 +157,7 @@ function applyEdits(edits) {
   // Construction zones — only the ones not yet expired. pruneExpiredZones in
   // readEdits already drops stale ones on disk, but a defensive filter here
   // protects against future codepaths writing without going through readEdits.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = window.MapMode.campusToday();
   window.CONSTRUCTION_ZONES = Object.values(edits.constructionZones || {})
     .filter(z => !z.endDate || z.endDate >= today);
 }
