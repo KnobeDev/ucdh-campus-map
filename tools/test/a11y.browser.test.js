@@ -310,6 +310,36 @@ test("the 2D page's accessibility", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODUL
     await page.close();
   });
 
+  await t.test("directions: each picker lists every choice, in the order of the lists beside it", async () => {
+    const page = await open();
+    await page.getByRole("tab", { name: "Directions" }).click();
+    const counts = await page.evaluate(() => ({
+      buildings: window.BUILDINGS.length,
+      starts: window.BUILDINGS.filter((b) => b.cat === "parking").length + window.SHUTTLE_STOPS.length + window.BUS_STOPS.length + window.POIS.length,
+    }));
+    await page.getByRole("button", { name: /^From\b/ }).click();
+    const from = await page.locator(".sb-route-option").allTextContents();
+    assert.strictEqual(from.length, counts.starts, "every car park, shuttle stop, bus stop and point of interest");
+    assert.ok(from.some((label) => /^Bus stop · /.test(label)), "a bus stop can be picked without typing");
+    assert.ok(from.includes("Emergency Room Entrance"), "and so can the Emergency Room Entrance");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^To\b/ }).click();
+    const to = await page.locator(".sb-route-option").allTextContents();
+    assert.strictEqual(to.length, counts.buildings, "every building");
+    const codes = to.map((label) => label.split(" · ")[0]);
+    assert.deepStrictEqual(codes, [...codes].sort((a, b) => a.localeCompare(b)), "by letter code, as Buildings A–Z is");
+    // typing narrows it, and shows every match
+    await page.keyboard.type("aggie square");
+    const typed = await page.locator(".sb-route-option").allTextContents();
+    const matches = await page.evaluate(() => window.BUILDINGS.filter((b) => `${b.code} · ${b.name}`.toLowerCase().includes("aggie square")).length);
+    assert.ok(matches >= 5, "the data has several Aggie Square buildings");
+    assert.strictEqual(typed.length, matches);
+    // the list scrolls inside its own box, and an option further down can be reached by keyboard
+    const box = await page.locator(".sb-route-options").evaluate((el) => ({ scrolls: getComputedStyle(el).overflowY, tall: el.clientHeight }));
+    assert.ok(/auto|scroll/.test(box.scrolls) && box.tall <= 240, JSON.stringify(box));
+    await page.close();
+  });
+
   await t.test("directions: a car park's card starts and ends a walk, as a building's does", async () => {
     const page = await open();
     await page.locator(".sb-section-toggle", { hasText: "Parking" }).click();
