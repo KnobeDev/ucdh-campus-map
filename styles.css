@@ -1937,6 +1937,14 @@ a.sb-btn { text-decoration: none; }
 .map-pan-left { grid-column: 1; grid-row: 2; border-radius: 6px 0 0 6px; }
 .map-pan-right { grid-column: 3; grid-row: 2; border-radius: 0 6px 6px 0; }
 .map-pan-down { grid-column: 2; grid-row: 3; border-radius: 0 0 6px 6px; }
+/* A phone: the plus stood over the middle of a map some 230px tall. There the four are one
+   row along the bottom edge, left to right in the order a keyboard reaches them. */
+@media (max-width: 480px) {
+  .map-pan { left: 8px; bottom: 8px; grid-template-columns: repeat(4, 34px); grid-template-rows: 34px; }
+  .map-pan-up, .map-pan-left, .map-pan-right, .map-pan-down { grid-column: auto; grid-row: 1; border-radius: 0; }
+  .map-pan-up { border-radius: 6px 0 0 6px; }
+  .map-pan-down { border-radius: 0 6px 6px 0; }
+}
 
 /* ---------- Short windows (SC 1.4.10 Reflow) ----------
    A desktop at 400% zoom is 320 by 256 CSS pixels; a phone on its side is short too. The
