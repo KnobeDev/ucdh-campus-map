@@ -166,4 +166,76 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
     assert.ok(plus.height > 90 && plus.width > 90, "the plus, on a wide window");
     await wide.page.close();
   });
+
+  /** The labels drawn on the map: their words and their boxes on screen. */
+  const mapLabels = (page) => page.locator(".map-wrap svg text.map-label").evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { text: el.textContent, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, h: r.height };
+  }));
+  const overlapping = (labels) => {
+    const out = [];
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const a = labels[i], b = labels[j];
+        // the white edge round the letters may touch; the letters themselves may not
+        if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 3 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 3) out.push(`${a.text} / ${b.text}`);
+      }
+    }
+    return out;
+  };
+
+  await t.test("layers: Building names draws names, each its own, none over another, and more of them zoomed in", async () => {
+    const { page } = await open();
+    assert.strictEqual((await mapLabels(page)).length, 0, "none until the switch is on");
+    await page.getByRole("checkbox", { name: "Building names" }).check({ force: true });
+    await page.waitForSelector(".map-wrap svg text.map-label");
+    const far = await mapLabels(page);
+    assert.ok(far.length >= 25, `${far.length} names with the whole campus in view`);
+    const words = far.map((l) => l.text);
+    assert.ok(words.includes("Medical Center") && words.includes("Cancer N") && words.includes("P3"), words.join(", "));
+    assert.ok(!words.includes("AS") && !words.includes("SE") && !words.includes("Custom Label"), "no cut-down code, no placeholder");
+    assert.strictEqual(new Set(words).size, words.length, "no two the same");
+    assert.deepStrictEqual(overlapping(far), []);
+    for (const l of far) assert.ok(l.h >= 10 && l.h <= 22, `"${l.text}" is ${l.h.toFixed(1)}px tall on screen`);
+    // Zoomed in, the letters stay the same size on screen, so more names have room.
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+    const near = await mapLabels(page);
+    for (const l of near) assert.ok(l.h >= 10 && l.h <= 22, `zoomed in, "${l.text}" is ${l.h.toFixed(1)}px tall`);
+    assert.deepStrictEqual(overlapping(near), []);
+    const all = await page.evaluate(() => window.BUILDINGS.length);
+    const shown = await page.locator(".map-wrap svg text.map-label").count();
+    assert.ok(shown > far.length || shown === all, `${shown} names zoomed in, ${far.length} zoomed out`);
+    // A selected place's badge is its whole letter code.
+    await page.getByRole("checkbox", { name: "Building names" }).uncheck({ force: true });
+    await page.locator(".sb-list-item[data-code=AS3]").click();
+    await page.waitForSelector(".sb-detail");
+    assert.deepStrictEqual(await page.locator(".map-wrap svg .bldg-badge text").allTextContents(), ["AS3"]);
+    await page.close();
+  });
+
+  await t.test("layers: the points' names are not drawn over each other at the Medical Center", async () => {
+    const { page } = await open();
+    for (const name of ["Points of interest", "Accessible parking and drop-off", "Parking & bikes", "Valet"]) {
+      await page.getByRole("checkbox", { name }).check({ force: true });
+    }
+    await page.waitForSelector(".map-wrap svg text.map-label");
+    const far = await mapLabels(page);
+    assert.ok(far.length >= 4, `${far.length} names`);
+    assert.deepStrictEqual(overlapping(far), []);
+    // Every point's name is in the list beside the map, whether or not it had room on it.
+    await page.locator(".sb-section-toggle", { hasText: "Points of interest" }).click();
+    const listed = await page.locator(".sb-poi-name").allTextContents();
+    assert.strictEqual(listed.length, await page.evaluate(() => window.POIS.length));
+    // Zoomed in on the main entrance, all five of its points are named.
+    await page.locator(".sb-list-item[data-code=T]").click();
+    await page.waitForSelector(".sb-detail");
+    for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+    const near = await mapLabels(page);
+    assert.deepStrictEqual(overlapping(near), []);
+    const words = near.map((l) => l.text);
+    for (const name of ["Emergency Room Entrance", "Main Hospital Valet", "Main Hospital Bike Locker", "Main Hospital Bike Repair Station", "Main Hospital Assisted Drop / Pickup"]) {
+      assert.ok(words.includes(name), `${name} is named on the map: ${words.join(", ")}`);
+    }
+    await page.close();
+  });
 });

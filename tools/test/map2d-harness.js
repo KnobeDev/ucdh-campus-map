@@ -35,6 +35,12 @@ function loadSiteMap() {
   if (from < 0 || to < from) throw new Error("edit-overlay.jsx: the shape helpers were not found");
   vm.runInContext(overlay.slice(from, to), ctx, { filename: "edit-overlay.jsx (shape helpers)" });
 
+  // map.jsx keeps its label rules in a part with no JSX, between two marker lines.
+  const map = fs.readFileSync(path.join(ROOT, "map.jsx"), "utf8");
+  const labelsFrom = map.indexOf("// ---- Map labels");
+  const labelsTo = map.indexOf("// ---- end of map labels ----");
+  if (labelsFrom >= 0 && labelsTo > labelsFrom) vm.runInContext(map.slice(labelsFrom, labelsTo), ctx, { filename: "map.jsx (map labels)" });
+
   const data = JSON.parse(fs.readFileSync(path.join(ROOT, "3d", "campus-data.site.json"), "utf8"));
   const get = (name) => vm.runInContext(name, ctx);
   const built = SiteData.siteEdits(data, {
