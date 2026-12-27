@@ -173,3 +173,23 @@ test("boot guard: the 20 s line waits while the door is open, and counts from wh
   for (let i = 0; i < 30; i++) up.advance(1000);
   assert.strictEqual(up.loading.textContent, LOADING_TEXT, "and nothing is written once the map is up");
 });
+
+// The first version looked at the door only at the 20 s mark, so a door closed at 19 s was
+// followed a second later by the line: the 20 s are seconds with the door shut.
+test("boot guard: a door closed just before the 20 s mark still gives the scene its 20 s", () => {
+  for (const closeAt of [15, 19]) {
+    const lobby = fakeElement("DIALOG", { open: false });
+    const p = page({ lobby });
+    const wait = (seconds) => { for (let i = 0; i < seconds; i++) p.advance(1000); };
+    wait(3);
+    lobby.open = true;
+    wait(closeAt - 3);
+    lobby.open = false; // Start exploring
+    wait(21 - closeAt);
+    assert.strictEqual(p.loading.textContent, LOADING_TEXT, `door closed at ${closeAt} s: nothing at 21 s`);
+    wait(closeAt - 2);
+    assert.strictEqual(p.loading.textContent, LOADING_TEXT, `door closed at ${closeAt} s: nothing 19 s after`);
+    wait(2);
+    assert.match(p.loading.textContent, /^Still loading after 20s/, `door closed at ${closeAt} s: reported 21 s after`);
+  }
+});

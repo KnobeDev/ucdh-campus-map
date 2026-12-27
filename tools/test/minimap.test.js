@@ -89,8 +89,12 @@ test("minimap: with no choice saved it starts as its Show map button on a window
   for (const h of [256, 270, 300]) assert.strictEqual(initialMapShown(null, h), false, `${h} px`);
   assert.strictEqual(initialMapShown(null, SHORT_PX), true);
   assert.strictEqual(initialMapShown(null, SHORT_PX - 1), false);
-  // a saved choice wins either way; junk is no choice
-  assert.strictEqual(initialMapShown("yes", 256), true);
+  // a saved Hide wins anywhere; a saved Show map was most likely pressed on a taller window, so
+  // on a short one the map still waits as its button and Menu is not covered on load
+  assert.strictEqual(initialMapShown("yes", 256), false);
+  assert.strictEqual(initialMapShown("yes", SHORT_PX - 1), false);
+  assert.strictEqual(initialMapShown("yes", SHORT_PX), true);
+  assert.strictEqual(initialMapShown("no", 256), false);
   assert.strictEqual(initialMapShown("no", 1080), false);
   assert.strictEqual(initialMapShown("garbage", 1080), true);
   // tall enough for the Menu row (to 64 px), a gap, and the map at its smallest (about 250 px)
