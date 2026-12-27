@@ -52,7 +52,7 @@ Remove. A refresh resumes the session; the session survives a silent guide for
   drop-off, bike lockers) as sign posts, each also a guide destination. Layer
   toggles mirror the 2D map's defaults.
 - **278 neighbourhood buildings** as unnamed context.
-- Light/dark theme following `prefers-color-scheme`, toggleable, persisted.
+- Light/dark theme following `prefers-color-scheme` (also when it changes) until the theme button is pressed; that choice is kept in the browser in the local build, and for the visit only in the site build, which stores nothing for it.
 - **An inset 2D map** in the lower-left corner (**Move** sends it to the top
   right and back, **Hide** tucks it away): north-up, following you — or the
   overhead camera — with your heading, the floor you're on, construction and
