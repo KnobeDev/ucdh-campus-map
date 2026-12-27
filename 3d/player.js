@@ -372,6 +372,13 @@ export function createPlayer(world, index, hospital, spawn, zoneAt = () => null)
    *  flat screen the walker's heading; in VR the head's, since a wearer turns the head and the
    *  body all the time and the body's heading is only where the play space points. */
   api.facingYaw = () => (inXr ? headYaw(world.camera.getWorldQuaternion(headQ)) : yawObj.rotation.y);
+  /** Face the walker along `yaw` with a level look: set down at a chosen start, they face the
+   *  route. Not in VR: the wearer's head is theirs to turn, and the view never turns under it. */
+  api.face = (yaw) => {
+    if (inXr || typeof yaw !== "number" || !Number.isFinite(yaw)) return;
+    yawObj.rotation.y = yaw;
+    pitchObj.rotation.x = 0;
+  };
   /** Turn the walker by dYaw (rad, + = left): the right stick's snap or smooth turn. */
   api.turn = (dYaw) => { if (Number.isFinite(dYaw) && dYaw && !state.paused) yawObj.rotation.y += dYaw; };
   api.canStandAt = canStandAt;

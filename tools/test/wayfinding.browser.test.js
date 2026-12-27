@@ -133,6 +133,16 @@ test("guided routes and the guiding sound", { skip: !PLAYWRIGHT && "set PLAYWRIG
     assert.ok(g.active && g.points >= 2 && g.length > 100, `a route is drawn: ${g.points} points, ${g.length} m`);
     assert.ok(g.offLine < 0.01, `the sound is on the route (${g.offLine} m off it)`);
     assert.ok(Math.abs(g.aheadBy - AHEAD) < 0.05, `10 feet ahead of the walker along the route: ${g.aheadBy} m`);
+    // Set down at the chosen start, the walker faces along the route with a level look.
+    const facing = await page.evaluate(async () => {
+      const { player, wayfinder, world } = window.__ucd3d;
+      const { headingAlong } = await import("./guide-core.js?v=1");
+      const p = player.object.position;
+      const want = headingAlong(wayfinder.routePoints(), p.x, p.z);
+      return { off: Math.abs(Math.atan2(Math.sin(player.object.rotation.y - want), Math.cos(player.object.rotation.y - want))), pitch: world.camera.parent.rotation.x };
+    });
+    assert.ok(facing.off < 0.05, `the walker faces along the route: ${facing.off} rad off it`);
+    assert.strictEqual(facing.pitch, 0, "looking level");
     const first = g.played;
     await mapTime(3.5);
     const later = (await guide()).played;
@@ -225,6 +235,16 @@ test("guided routes and the guiding sound", { skip: !PLAYWRIGHT && "set PLAYWRIG
       return !!end && window.__ucd3d.player.state.floor === "3" && Math.hypot(end[0] - r.x, end[1] - r.z) < 0.01;
     }, room);
     assert.ok(led, "on Level 3 the line ends at the room");
+    // Stepping out of the lift the walker faces open floor, not a wall a step away.
+    const openAhead = await page.evaluate(() => {
+      const { player, hospital } = window.__ucd3d;
+      const p = player.object.position;
+      const yaw = player.object.rotation.y;
+      let run = 0;
+      while (run < 20 && hospital.walkable("3", p.x - Math.sin(yaw) * (run + 0.25), p.z - Math.cos(yaw) * (run + 0.25))) run += 0.25;
+      return run;
+    });
+    assert.ok(openAhead >= 3, `${openAhead} m of open floor ahead of the walker on Level 3`);
     const m = (await guide()).played;
     assert.ok(await framesUntil((k) => window.__ucd3d.guideSound.played > k, m), "a sound on Level 3");
     const up = await guide();
@@ -232,6 +252,34 @@ test("guided routes and the guiding sound", { skip: !PLAYWRIGHT && "set PLAYWRIG
     assert.ok(up.offLine < 0.01 && Math.abs(up.aheadBy - Math.min(AHEAD, up.length)) < 0.3, `the sound is 10 feet along it: ${up.aheadBy}`);
     assert.strictEqual(up.walkable, true, "at a place on the floor a walker can stand, not inside a wall");
     assert.deepStrictEqual((await said()).filter((s) => /Guiding sound paused/.test(s)).length, 1, "the lift ride was not taken for walking backwards");
+  });
+
+  await t.test("a place inside a fenced site: guided to the nearest ground outside the fence, and told so at the start and on arrival", async () => {
+    const mark = (await said()).length;
+    await page.evaluate(() => { document.getElementById("wf-start").value = "b:P3"; });
+    await guideTo("p:poi_51fna");
+    await frames(3);
+    const opening = (await said()).slice(mark).find((s) => /Main Hospital Valet is inside/.test(s));
+    assert.ok(opening, `the opening says where the valet is: ${(await said()).slice(mark).join(" | ")}`);
+    assert.match(opening, /^Main Hospital Valet is inside a fenced construction site, California Tower Construction\. I'll guide you to the nearest point outside the fence\. \d+ metres, about \d+ minutes?\./);
+    assert.match(await page.locator("#wf-summary").textContent(), /^\d+ m · about \d+ min · to the nearest point outside the fence$/);
+    const end = await page.evaluate(() => {
+      const { wayfinder, player } = window.__ucd3d;
+      const pts = wayfinder.routePoints();
+      const [x, z] = pts.at(-1);
+      const d = wayfinder.destination;
+      // the line's end is ground the walker can be put on by a hop from beside it, and short of the valet point
+      return { x, z, short: Math.hypot(d.x - x, d.z - z), floor: player.state.floor, active: wayfinder.active };
+    });
+    assert.ok(end.active && end.floor === null);
+    assert.ok(end.short > 7 && end.short < 14, `the line ends ${end.short} m from the valet point, outside the fence`);
+    // At the line's end: arrival, in the words for a place that cannot be reached.
+    await page.evaluate(({ x, z }) => window.__ucd3d.player.teleport(x, z), end);
+    assert.ok(await framesUntil(() => !window.__ucd3d.wayfinder.active), "the route ends there");
+    const last = (await said()).slice(mark).find((s) => /as close as the map can take you/.test(s));
+    assert.match(last || "", /^This is as close as the map can take you to Main Hospital Valet\. It is about \d+ metres further on, inside the fenced construction site\.$/);
+    assert.strictEqual(await page.locator("#wf-summary").textContent(), "Nearest point to Main Hospital Valet.");
+    assert.ok(!(await said()).slice(mark).some((s) => /You have arrived/.test(s)), "not called an arrival at the valet");
   });
 
   assert.deepStrictEqual(errors, []);

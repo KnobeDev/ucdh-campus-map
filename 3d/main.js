@@ -12,6 +12,7 @@ import { createFloorPicker } from "./elevator-ui.js?v=9";
 import { buildRouteGraph, snapToGraph, obstacleRings } from "./route-core.js?v=3";
 import { createWayfinder } from "./wayfind.js?v=7";
 import { createGuideSound } from "./guide-sound.js?v=1";
+import { headingAlong } from "./guide-core.js?v=1";
 import { roomDestinations, liftChoices, liftHint } from "./wayfind-core.js?v=2";
 import { buildConstruction, buildPointLayers, buildPlaceMarkers } from "./layers.js?v=14";
 import { zoneListText } from "./caution-core.js?v=1";
@@ -398,6 +399,9 @@ function wireWayfinding(data, hospital, player, wayfinder, graph, canvas, walker
       say(`Starting at ${s.name}.`);
     }
     wayfinder.guideTo(t);
+    // Set down at the start, the walker faces along the route: the gold line is in front of
+    // them, not a wall. A walker guided from where they stand keeps the way they face.
+    if (s) player.face(headingAlong(wayfinder.routePoints(), player.object.position.x, player.object.position.z));
     canvas.focus();
   });
   $("wf-stop").addEventListener("click", () => { wayfinder.stop(); canvas.focus(); });

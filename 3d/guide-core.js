@@ -86,6 +86,23 @@ export function guidePoint(pts, x, z, ahead = GUIDE_AHEAD_M) {
   return { x: at.x, z: at.z, end: at.end };
 }
 
+const HEAD_PAST_M = 2; // a route point nearer than this says little of which way the route goes
+const HEAD_LEAST_M = 0.3; // ... and nearer than this, nothing
+
+/**
+ * The heading (yaw) that faces a walker at (x, z) along the route: toward its first point more
+ * than HEAD_PAST_M away, or its end if that is nearer. For a walker who has just been set down
+ * at a chosen start: the gold line should be in front of them, not behind.
+ * @returns {number | null}  null without a route, or when all of it is underfoot
+ */
+export function headingAlong(pts, x, z) {
+  if (!pts || pts.length < 2) return null;
+  const far = pts.find((p, i) => i > 0 && Math.hypot(p[0] - x, p[1] - z) > HEAD_PAST_M) || pts[pts.length - 1];
+  const dx = far[0] - x;
+  const dz = far[1] - z;
+  return Math.hypot(dx, dz) < HEAD_LEAST_M ? null : Math.atan2(-dx, -dz);
+}
+
 /**
  * The guiding sound, frame by frame.
  *   pts      the active route's drawn line, or null when no route is active
