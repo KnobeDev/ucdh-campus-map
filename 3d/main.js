@@ -37,7 +37,8 @@ function setTheme(world, name) {
   saveTheme(name);
   const btn = $("theme-btn");
   const dark = name === "dark";
-  btn.setAttribute("aria-pressed", String(dark));
+  // The words say what the button does next, so it carries no pressed state: "Light mode,
+  // pressed" on a dark page would say the opposite of the truth (SC 4.1.2).
   btn.querySelector(".btn-txt").textContent = dark ? "Light mode" : "Dark mode";
   btn.querySelector(".btn-ico").textContent = dark ? "☀️" : "🌙";
 }
@@ -109,7 +110,7 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
     }
     const over = mode === "over";
     gauges.show(over);
-    viewBtn.setAttribute("aria-pressed", String(over));
+    // No pressed state: the words name the view the button goes to, and say() names the one you are in.
     viewBtn.querySelector(".btn-txt").textContent = over ? "Walk" : "Overhead view";
     viewBtn.querySelector(".btn-ico").textContent = over ? "🚶" : "🚁";
     hint.textContent = over

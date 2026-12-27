@@ -94,7 +94,7 @@ test("the VR view", { skip, timeout: 900_000 }, async (t) => {
       fov: cam.fov, aspect: cam.aspect, near: cam.near, far: cam.far, zoom: cam.zoom,
       projection: cam.projectionMatrix.toArray().map((v) => Math.round(v * 1e6) / 1e6),
       hud: document.getElementById("hud").hidden, gauges: document.getElementById("gauges").hidden,
-      view: document.getElementById("view-btn").getAttribute("aria-pressed"),
+      view: document.getElementById("view-btn").textContent.trim(), // its words are its state: no aria-pressed
       canvasLabel: document.getElementById("scene").getAttribute("aria-label"),
       canvas: (() => {
         const c = world.renderer.domElement;
@@ -702,7 +702,7 @@ test("the VR view", { skip, timeout: 900_000 }, async (t) => {
       return {
         onScene: cam.parent === world.scene, pos: round(cam.position.toArray()), quat: round(cam.quaternion.toArray()),
         focus: round([overhead.focus.x, overhead.focus.z]), yaw: overhead.yaw, pitch: overhead.pitch,
-        gauges: document.getElementById("gauges").hidden, view: document.getElementById("view-btn").getAttribute("aria-pressed"),
+        gauges: document.getElementById("gauges").hidden, view: document.getElementById("view-btn").textContent.trim(), // its words are its state: no aria-pressed
         aspect: Math.round(cam.aspect * 1e6) / 1e6, css: [c.style.width, c.style.height], buffer: [c.width, c.height],
         want: [innerWidth, innerHeight, devicePixelRatio],
       };
