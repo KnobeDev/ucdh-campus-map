@@ -1,10 +1,13 @@
 // Routing — dense walkable grid that routes AROUND buildings.
-// Passable categories (parking, amenity/parks) are treated as walkable space.
-// Buildings of any other category are obstacles; segments crossing them are rejected.
+// Passable categories (parking, amenity/parks) are treated as walkable space, unless the
+// record says it is `solid` (the site build: a parking structure, raised off the ground).
+// Buildings of any other category are obstacles; segments crossing them are rejected. So are
+// the neighbourhood's buildings the site build draws around the campus (window.CONTEXT_RINGS).
 
 const PASSABLE_CATS = new Set(["parking", "amenity"]);
 const GRID_SPACING = 18;       // px between grid samples
 const GRID_MARGIN  = 6;        // px buffer around buildings (avoid hugging walls)
+const CONTEXT_MARGIN = 2;      // px buffer around a neighbour's building: they stand close together
 const CONNECT_DIAG = true;     // include 8-direction grid neighbors
 
 // ---- Geometry helpers ----
@@ -114,12 +117,17 @@ function mainComponent(nodes) {
   return best;
 }
 
+/** Whether a building is walked round: not a marker, and not open ground (a surface lot, a park). */
+function isSolid(b) {
+  return !b.marker && (!PASSABLE_CATS.has(b.cat) || b.solid === true);
+}
+
 // ---- Build walking grid ----
 function buildGraph() {
   const buildings = window.BUILDINGS;
   // A building shown as a marker (the site build, where OpenStreetMap has no outline for it)
   // has no shape to walk around: it is a point to route to, never an obstacle.
-  const obstacles = buildings.filter(b => !PASSABLE_CATS.has(b.cat) && !b.marker);
+  const obstacles = buildings.filter(isSolid);
   // One obstacle per outline: a building of several parts (the site build's Medical Center
   // is three OpenStreetMap buildings) blocks with every one of them.
   // Each is checked by its outline as drawn (`ring`) and by that outline pushed out a little
@@ -132,6 +140,19 @@ function buildGraph() {
     poly: inflatePoly(ring, GRID_MARGIN),
     aabb: ringAABB(ring, GRID_MARGIN + 4),
   })));
+
+  // The neighbourhood's buildings: walked round, never a place to go to.
+  (window.CONTEXT_RINGS || []).forEach((points, i) => {
+    if (!points || points.length < 3) return;
+    const ring = points.map(p => ({ x: p[0], y: p[1] }));
+    obstaclePolys.push({
+      code: `X_${i}`,
+      wall: true,
+      ring,
+      poly: inflatePoly(ring, CONTEXT_MARGIN),
+      aabb: ringAABB(ring, CONTEXT_MARGIN + 4),
+    });
+  });
 
   // Construction zones — treat as obstacles for the duration of the closure.
   // window.CONSTRUCTION_ZONES is pre-filtered to active-only by edit-store.
@@ -169,9 +190,9 @@ function buildGraph() {
     return true;
   }
   function segWalkable(p1, p2) {
+    const sx1 = Math.min(p1.x, p2.x), sx2 = Math.max(p1.x, p2.x);
+    const sy1 = Math.min(p1.y, p2.y), sy2 = Math.max(p1.y, p2.y);
     for (const o of obstaclePolys) {
-      const sx1 = Math.min(p1.x, p2.x), sx2 = Math.max(p1.x, p2.x);
-      const sy1 = Math.min(p1.y, p2.y), sy2 = Math.max(p1.y, p2.y);
       if (sx2 < o.aabb.x1 || sx1 > o.aabb.x2 || sy2 < o.aabb.y1 || sy1 > o.aabb.y2) continue;
       if (segCrossesPolygon(p1, p2, o.poly) || segCrossesPolygon(p1, p2, o.ring)) return false;
     }
@@ -233,8 +254,7 @@ function buildGraph() {
   for (const b of buildings) {
     const c = window.buildingCentroid ? window.buildingCentroid(b) : { cx: b.x + b.w/2, cy: b.y + b.h/2 };
     const id = `B_${b.code}`;
-    const solid = !PASSABLE_CATS.has(b.cat) && !b.marker;
-    const sides = solid ? sidePoints(buildingRings(b), isWalkable) : [];
+    const sides = isSolid(b) ? sidePoints(buildingRings(b), isWalkable) : [];
     if (!sides.length) {
       const snapped = snapToWalkable(c.cx, c.cy);
       nodes[id] = { x: snapped.x, y: snapped.y, neighbors: [], building: b };

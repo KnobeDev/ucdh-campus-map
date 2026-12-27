@@ -266,6 +266,7 @@ async function boot() {
     if (!window.SiteData.applied(built, window.BUILDINGS)) throw new Error("the map's records did not take the site data");
     window.BUS_STOPS = built.busStops;
     window.MAP_SCALE = built.scale; // routing.jsx and sidebar.jsx: real feet to a frame unit
+    window.CONTEXT_RINGS = built.contextRings; // routing.jsx: the neighbours' buildings, walked round
     root.render(<App basemap={basemap} />);
   } catch (err) {
     console.warn("[map] the map didn't load:", (err && err.message) || err);

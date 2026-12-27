@@ -12,7 +12,7 @@ to native maps on phone.
 ## Features
 
 - **Search** by building name, code, department, or clinic
-- **Wayfinding** — pick any From/To, get a routed walking path that avoids buildings and active construction zones (parking lots and parks are walkable)
+- **Wayfinding** — pick any From/To, get a routed walking path that avoids buildings and active construction zones (surface parking lots and parks are walkable; on the site build a parking structure and the neighbourhood's buildings are walked round too)
 - **Polygon hotspots** matching real building footprints (60+ buildings, parking lots, shuttle stops, bus stops, points of interest)
 - **SVG vector basemap** that scales cleanly at any zoom (campus-map.svg)
 - **Layer toggles** — shuttle stops, points of interest, building entrances, crosswalks, building names, plus a reduce-animation switch

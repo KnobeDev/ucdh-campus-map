@@ -100,6 +100,9 @@
   function buildingRecord(b, at) {
     var record = Object.assign({ name: b.name, label: b.label, cat: b.cat }, buildingShape(b, at));
     if (typeof b.type === "string") record.type = b.type;
+    // Raised off the ground: a building, or a parking structure, which a walk goes round
+    // (routing.jsx). A car park with a flat outline is a surface lot, and is walked across.
+    if ((b.footprints || []).some(function (f) { return f.geomSource === "osm" && f.height > 0; })) record.solid = true;
     return record;
   }
 
@@ -125,7 +128,7 @@
    * @param data the parsed 3d/campus-data.site.json
    * @param base the app's base records: { buildings, nodes, edges, shuttle } as data.jsx defines them,
    *             and optionally `frame` ({ w, h }: the map's drawing area, which the data's frame must match)
-   * @returns {{ edits: object, busStops: object[], scale: { metresPerPx: number, ftPerPx: number }, skipped: string[] }}
+   * @returns {{ edits: object, busStops: object[], scale: { metresPerPx: number, ftPerPx: number }, contextRings: number[][][], skipped: string[] }}
    */
   function siteEdits(data, base) {
     if (!data || !data.meta) throw new Error("the data file has no frame for the 2D map");
@@ -196,6 +199,13 @@
       };
     });
 
+    // The neighbourhood's buildings (drawn by drawn-basemap.js, not places to list): the router
+    // goes round them too. Only the ones that touch the drawing area.
+    var contextRings = (data.context || [])
+      .filter(function (c) { return c && Array.isArray(c.ring) && c.ring.length >= 3; })
+      .map(function (c) { return c.ring.map(function (q) { return at(q[0], q[1]); }); })
+      .filter(function (ring) { return ring.some(function (q) { return q[0] >= 0 && q[0] <= p.w && q[1] >= 0 && q[1] <= p.h; }); });
+
     return {
       edits: {
         buildings: buildings, addedBuildings: addedBuildings,
@@ -208,6 +218,7 @@
       },
       busStops: (points.busStops || []).map(function (s) { var q = point(s); return { id: s.id, name: s.name, x: q.x, y: q.y }; }),
       scale: { metresPerPx: p.metresPerPx, ftPerPx: p.ftPerPx },
+      contextRings: contextRings, // [[x, y], ...] per neighbouring building, in the frame
       skipped: skipped, // codes of buildings the data file gave no place for
     };
   }
