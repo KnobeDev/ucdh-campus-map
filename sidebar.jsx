@@ -432,7 +432,7 @@ function Sidebar({
                         <li key={z.id}>
                           <strong>{z.name || "Construction"}</strong>
                           {near.length > 0 && <span> · at {near.join(", ")}</span>}
-                          {z.endDate && <span> · until {z.endDate}</span>}
+                          <span> · until {z.endDate || "further notice"}</span>
                           {z.notes && <div className="sb-dep-note">{z.notes}</div>}
                           <div className="sb-dep-note">Directions go around this area.</div>
                         </li>

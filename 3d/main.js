@@ -576,7 +576,7 @@ async function boot() {
     : `Loaded ${data.buildings.length} campus buildings (${shells} footprints, ${named} from OpenStreetMap), ` +
       `${data.context.length} neighbourhood buildings and ${data.paths.length} paths. `;
   say(loaded +
-    (zones ? `Caution: ${zones} active construction site${zones === 1 ? "" : "s"}, each with its end date under Layers; routes avoid them. ` : "") +
+    (zones ? `Caution: ${zones} active construction site${zones === 1 ? "" : "s"}, each listed under Layers with how long it lasts; routes avoid them. ` : "") +
     (speech.enabled && speech.supported ? "The voice reads buildings aloud when you ask what's ahead or send a sonar pulse; the Voice button turns it off." : ""),
     { speak: false });
   // A handle for devtools and the owner's own tests: the local build only.
