@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 
-const { loadSiteMap, solid, lengthInside, ringsOf } = require("./map2d-harness.js");
+const { loadSiteMap, solid, lengthInside, ringsOf, inRing } = require("./map2d-harness.js");
 
 const { win } = loadSiteMap();
 const B = win.BUILDINGS;
@@ -37,7 +37,7 @@ function allRoutes() {
 }
 /** The building centres a route passes on its way (its two ends aside), as "B_T B_U". */
 const centresOnTheWay = (route) => Array.from(route.points).slice(1, -1).filter((p) => p.node && p.node.building).map((p) => p.id).join(" ");
-const feetInside = (route, solids, skip) => Object.entries(lengthInside(route.points, solids, skip))
+const feetInside = (route, solids, skip) => Object.entries(lengthInside(Array.from(route.points), solids, skip))
   .map(([code, len]) => [code, Math.round(len * FT)]).filter(([, ft]) => ft > THROUGH_FT);
 
 test("Building K to the California Tower goes round the Medical Center, not through it", () => {
@@ -45,10 +45,23 @@ test("Building K to the California Tower goes round the Medical Center, not thro
   assert.ok(r, "a route is found");
   assert.strictEqual(centresOnTheWay(r), "", "no other building's centre is on the way");
   const medicalCenter = CAMPUS.filter((s) => s.code === "T");
-  // The California Tower's own outline overlaps the Medical Center's: the last step, from its
-  // wall to its centre, is not counted against the route.
-  assert.deepStrictEqual(feetInside({ points: Array.from(r.points).slice(0, -1) }, medicalCenter, new Set()), []);
+  assert.deepStrictEqual(feetInside(r, medicalCenter, new Set()), []);
   assert.ok(r.totalFt > 1700 && r.totalFt < 2600, `the walk round is ${r.totalFt} ft (it was 1,661 ft straight through)`);
+});
+
+test("a building's centre, where its name, its pin and its routes go, is inside its own outline", () => {
+  const off = B.filter((b) => !b.marker).filter((b) => {
+    const c = win.buildingCentroid(b);
+    return !ringsOf(b).some((ring) => inRing([c.cx, c.cy], ring));
+  });
+  // The California Tower, Betty Irene Moore Hall and Aggie Square's Anova are L-shaped: the
+  // average of their corners is outside them (for the California Tower, inside the Medical Center).
+  assert.deepStrictEqual(off.map((b) => b.code), []);
+  // A plain box keeps the centre it had.
+  const box = win.buildingCentroid({ x: 10, y: 20, w: 40, h: 60 });
+  assert.deepStrictEqual([box.cx, box.cy], [30, 50]);
+  const square = win.buildingCentroid({ points: [[0, 0], [10, 0], [10, 10], [0, 10]] });
+  assert.deepStrictEqual([square.cx, square.cy], [5, 5]);
 });
 
 test("no route uses a building's centre as a way through, and every place is still reached", () => {
