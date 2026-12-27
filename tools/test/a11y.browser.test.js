@@ -199,7 +199,16 @@ test("the 2D page's accessibility", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODUL
     assert.ok(await page.locator(".map-wrap svg circle[fill='#FFBF00']").count() > before, "the stops appear on the map");
     // every switch in the Layers group is a focusable checkbox
     const all = page.locator(".sb-toggles input[type=checkbox]");
-    assert.ok(await all.count() >= 10);
+    // A switch is offered only for what the map has to draw: today's data has no crosswalk and
+    // no point of interest on the Events layer, and those two switches moved nothing.
+    const empty = await page.evaluate(() => ({
+      crosswalks: (window.CROSSWALKS || []).length === 0,
+      events: !(window.POIS || []).some((p) => window.poiTypeOf(p).layer === "events"),
+    }));
+    assert.deepStrictEqual(empty, { crosswalks: true, events: true }, "the data has neither today");
+    assert.strictEqual(await page.getByRole("checkbox", { name: "Crosswalks" }).count(), 0);
+    assert.strictEqual(await page.getByRole("checkbox", { name: "Events" }).count(), 0);
+    assert.strictEqual(await all.count(), 9);
     for (let i = 0; i < await all.count(); i++) {
       await all.nth(i).focus();
       assert.strictEqual(await all.nth(i).evaluate((el) => el === document.activeElement), true, `switch ${i} takes focus`);
