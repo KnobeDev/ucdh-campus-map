@@ -223,6 +223,38 @@ test("the 2D page's accessibility", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODUL
     await page.close();
   });
 
+  await t.test("filters: the result is said, shown in words, and drawn in an outline that does not depend on the category's colour", async () => {
+    const page = await open();
+    const want = await page.evaluate(() => ({
+      clinics: window.BUILDINGS.filter((b) => b.cat === "clinic").length,
+      outlined: window.BUILDINGS.filter((b) => b.cat === "clinic" && !b.marker).length,
+      ink: window.DrawnBasemap.INK.match,
+    }));
+    assert.ok(want.clinics >= 3 && want.outlined >= 2, "the data has clinics, most with outlines");
+    assert.strictEqual(await page.locator(".sb-filter-result").count(), 0, "nothing is said about a filter that is off");
+    await page.getByRole("button", { name: "Clinic", exact: true }).click();
+    const words = new RegExp(`^${want.clinics} places highlighted on the map`);
+    await page.waitForFunction(() => /highlighted on the map/.test(document.querySelector(".sidebar [role=status]").textContent));
+    assert.match(await status(page), words);
+    assert.match(await page.locator(".sb-filter-result").textContent(), words, "the same words are on screen under the chips");
+    // Clinic's own colour is 2.5:1 on the ground: the matched outline is the one dark ink instead.
+    const strokes = await page.locator(".map-wrap svg path.bldg-match").evaluateAll((els) => els.map((el) => [el.getAttribute("stroke"), Number(el.getAttribute("stroke-width"))]));
+    assert.strictEqual(strokes.length, want.outlined);
+    for (const [stroke, width] of strokes) assert.ok(stroke === want.ink && width >= 2, `${stroke} ${width}`);
+    // A selected place among the matches is still told apart: a heavier line.
+    const code = await page.evaluate(() => window.BUILDINGS.find((b) => b.cat === "clinic" && !b.marker).code);
+    await page.locator(`.sb-list-item[data-code=${code}]`).click();
+    await page.waitForSelector(".sb-detail");
+    const widths = await page.locator(".map-wrap svg path.bldg-match").evaluateAll((els) => els.map((el) => Number(el.getAttribute("stroke-width"))).sort((a, b) => b - a));
+    assert.ok(widths[0] >= widths[1] + 1.5, `the selected one is drawn heavier: ${widths.slice(0, 3)}`);
+    await page.getByRole("button", { name: "Back" }).click();
+    await page.getByRole("button", { name: "Clinic", exact: true }).click();
+    await page.waitForFunction(() => /every place is shown/.test(document.querySelector(".sidebar [role=status]").textContent));
+    assert.strictEqual(await page.locator(".sb-filter-result").count(), 0);
+    assert.strictEqual(await page.locator(".map-wrap svg path.bldg-match").count(), 0);
+    await page.close();
+  });
+
   await t.test("directions: named pickers, Escape, focus kept, the result announced", async () => {
     const page = await open();
     await page.getByRole("tab", { name: "Directions" }).click();

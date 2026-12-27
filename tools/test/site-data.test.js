@@ -436,3 +436,13 @@ test("the neighbourhood's buildings reach the router: every outline that touches
   // Handed a file without any, it gives none rather than failing.
   assert.deepStrictEqual(SiteData.siteEdits({ ...DATA, context: undefined }, BASE).contextRings, []);
 });
+
+test("basemap: the outline of a place the filter matched holds 3:1 on every ground, whatever its category's colour", () => {
+  const ink = DrawnBasemap.INK;
+  // The category colours themselves do not (Clinic 2.5:1, Education 2.8:1, staff parking 1.8:1
+  // on the ground), so the outline is this one ink for every category; the colour is the fill.
+  assert.match(ink.match, /^#[0-9a-f]{6}$/i);
+  for (const under of [ink.ground, ink.green, ink.parking, ink.street, ink.building, ink.neighbour, ink.lot]) {
+    assert.ok(contrast(ink.match, under) >= 3, `filter outline on ${under}: ${contrast(ink.match, under).toFixed(2)}`);
+  }
+});
