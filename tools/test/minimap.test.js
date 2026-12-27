@@ -79,3 +79,20 @@ test("minimap: three.js hex colours become CSS colours", async () => {
   assert.strictEqual(cssHex(0xffffff), "#ffffff");
   assert.strictEqual(cssHex(0), "#000000");
 });
+
+// At 400% zoom a 1280 x 1024 window is 320 x 256 CSS pixels: the inset map (about 250 px tall
+// with its buttons) covered the Menu button, the first thing Tab reaches (SC 1.4.10).
+test("minimap: with no choice saved it starts as its Show map button on a window too short for it and the Menu row", async () => {
+  const { initialMapShown, SHORT_PX } = await import(CORE);
+  assert.strictEqual(initialMapShown(null, 760), true);
+  assert.strictEqual(initialMapShown(null, 375), true, "a phone held sideways keeps its map: it clears the Menu row");
+  for (const h of [256, 270, 300]) assert.strictEqual(initialMapShown(null, h), false, `${h} px`);
+  assert.strictEqual(initialMapShown(null, SHORT_PX), true);
+  assert.strictEqual(initialMapShown(null, SHORT_PX - 1), false);
+  // a saved choice wins either way; junk is no choice
+  assert.strictEqual(initialMapShown("yes", 256), true);
+  assert.strictEqual(initialMapShown("no", 1080), false);
+  assert.strictEqual(initialMapShown("garbage", 1080), true);
+  // tall enough for the Menu row (to 64 px), a gap, and the map at its smallest (about 250 px)
+  assert.ok(SHORT_PX >= 64 + 12 + 250 + 12);
+});
