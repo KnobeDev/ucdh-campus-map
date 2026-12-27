@@ -134,4 +134,36 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
     assert.ok(dragged[0] < 1 && dragged[1] < 1, `it stops at the map's corner: ${dragged}`);
     await page.close();
   });
+
+  await t.test("map: on a phone the four move buttons are one row along the bottom, not a block over the middle", async () => {
+    const { page } = await open({ width: 320, height: 640 });
+    const m = await page.evaluate(() => {
+      const rect = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, bottom: r.bottom, right: r.right }; };
+      return {
+        map: rect(document.querySelector(".map-wrap")),
+        pad: rect(document.querySelector(".map-pan")),
+        zoom: rect(document.querySelector(".map-controls")),
+        buttons: [...document.querySelectorAll(".map-pan button")].map((b) => ({ name: b.getAttribute("aria-label"), ...rect(b) })),
+      };
+    });
+    assert.strictEqual(m.buttons.length, 4);
+    assert.ok(m.pad.h <= 40, `the pad is one row tall (${m.pad.h}px of a ${m.map.h}px map)`);
+    assert.ok(m.map.bottom - m.pad.bottom <= 12 && m.pad.y > m.map.y + m.map.h * 0.75, "it sits along the bottom edge");
+    for (const b of m.buttons) assert.ok(b.w >= 24 && b.h >= 24, `${b.name} is ${b.w} by ${b.h}`);
+    // left to right in the order a keyboard reaches them, none on top of another or of the zoom buttons
+    const xs = m.buttons.map((b) => b.x);
+    assert.deepStrictEqual(xs, [...xs].sort((a, b) => a - b));
+    for (let i = 1; i < m.buttons.length; i++) assert.ok(m.buttons[i].x >= m.buttons[i - 1].right - 1.5, "side by side");
+    assert.ok(m.pad.right < m.zoom.x || m.pad.y > m.zoom.bottom, "clear of the zoom buttons");
+    // each still moves the map
+    const before = await viewBox(page);
+    await page.getByRole("button", { name: "Move map right" }).click();
+    assert.ok((await viewBox(page))[0] > before[0]);
+    await page.close();
+    // a wide window keeps the plus
+    const wide = await open();
+    const plus = await wide.page.locator(".map-pan").boundingBox();
+    assert.ok(plus.height > 90 && plus.width > 90, "the plus, on a wide window");
+    await wide.page.close();
+  });
 });
