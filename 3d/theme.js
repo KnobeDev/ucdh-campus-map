@@ -1,7 +1,8 @@
 // Theme palettes (light/dark) + persistence. Colours are hex numbers for three.js
 // materials; the HUD's CSS tokens live in styles.css and follow the same
-// data-theme attribute. Initial theme follows prefers-color-scheme; a user choice
-// persists in localStorage.
+// data-theme attribute. The theme follows prefers-color-scheme until the visitor presses
+// the theme button; that choice persists in localStorage in the local build, and lasts for
+// the visit only in the site build, which stores nothing for it.
 //
 // Building colours are the 2D app's category palette (data.jsx CATEGORIES),
 // lifted toward pastel so sun-lit facades don't saturate — the two maps should
@@ -56,18 +57,30 @@ export const PALETTES = {
   },
 };
 
-export function initialTheme() {
+/** The device's own light or dark setting. */
+export const deviceTheme = () => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+
+/** The theme the visitor chose on an earlier visit, or null. `stored: false` (the site build)
+ *  never touches the browser's storage: there a choice lasts for the visit only. */
+export function savedTheme({ stored = true } = {}) {
+  if (!stored) return null;
   try {
     const saved = localStorage.getItem(KEY);
     if (saved === "light" || saved === "dark") return saved;
   } catch {
     /* storage unavailable (private mode, blocked) — fall through to the OS preference */
   }
-  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return null;
 }
 
-/** Persist the choice. Applying it to the document is the caller's job. */
-export function saveTheme(name) {
+/** A saved choice, else the device's setting. */
+export function initialTheme(options) {
+  return savedTheme(options) ?? deviceTheme();
+}
+
+/** Persist the visitor's choice (never a default). Applying it to the document is the caller's job. */
+export function saveTheme(name, { stored = true } = {}) {
+  if (!stored) return;
   try {
     localStorage.setItem(KEY, name);
   } catch {

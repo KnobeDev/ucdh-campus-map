@@ -112,7 +112,7 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     assert.deepStrictEqual(kept.session, ["ucdh3d-session"], "left as found");
     assert.strictEqual(kept.name, "Pat", "the name an earlier local visit left is neither changed nor replaced");
     assert.strictEqual(kept.stored, JSON.stringify({ code: "ABC234", id: "x", token: "y", name: "Pat" }));
-    assert.ok(kept.local.every((k) => /^ucdh3d-(name|theme|panel|voice|captions|minimap-(corner|zoom|shown))$/.test(k)), `only the visitor's own display choices: ${kept.local}`);
+    assert.ok(kept.local.every((k) => /^ucdh3d-(name|panel|voice|captions|minimap-(corner|zoom|shown))$/.test(k)), `only the visitor's own display choices: ${kept.local}`);
     await page.close();
   });
 

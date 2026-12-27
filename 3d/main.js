@@ -5,7 +5,7 @@ import { buildGroundSurfaces } from "./ground.js?v=8";
 import { createOverheadCamera } from "./overhead.js?v=10";
 import { OPEN_PITCH, gaugeReadout, compassName, degreesWord } from "./overhead-core.js?v=4";
 import { createGauges } from "./gauges.js?v=3";
-import { initialTheme, saveTheme } from "./theme.js?v=6";
+import { initialTheme, savedTheme, deviceTheme, saveTheme } from "./theme.js?v=6";
 import { buildHospital } from "./hospital.js?v=23";
 import { createPlayer } from "./player.js?v=27";
 import { createFloorPicker } from "./elevator-ui.js?v=9";
@@ -31,10 +31,14 @@ import { wireVr } from "./vr.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 
-function setTheme(world, name) {
+// Where a chosen theme is kept: the browser's storage in the local build, nowhere in the site build.
+let themeStore = { stored: false };
+/** persist: only the visitor's own press of the theme button. Showing the device's setting, or a
+ *  tour guide's theme, must not pin a preference the visitor never expressed. */
+function setTheme(world, name, { persist = false } = {}) {
   document.documentElement.dataset.theme = name;
   world.applyTheme(name);
-  saveTheme(name);
+  if (persist) saveTheme(name, themeStore);
   const btn = $("theme-btn");
   const dark = name === "dark";
   // The words say what the button does next, so it carries no pressed state: "Light mode,
@@ -451,10 +455,15 @@ function wirePanel() {
 }
 
 async function boot() {
-  document.documentElement.dataset.theme = initialTheme();
+  document.documentElement.dataset.theme = deviceTheme(); // until the build is known: storage is not read yet
   // Local or site (app-config.js): decided once, from the one file, before anything else.
   // Anything wrong with the file is the site build: no tours, no server asked, the device's voice.
   const config = await loadAppConfig();
+  themeStore = { stored: config.mode === "local" };
+  // Chosen on an earlier visit (local build), or by the theme button on this one. Until then the
+  // map follows the device's light or dark setting, also when that changes while the map is open.
+  let themeChosen = savedTheme(themeStore) !== null;
+  document.documentElement.dataset.theme = initialTheme(themeStore);
   // Members' extras: asked now, loaded (below) only on a yes. Never awaited by the map itself.
   const funCheck = checkFun(config);
   // The lobby (Guest / Tour / Event / Join; on the site, one door) opens first; the data
@@ -487,7 +496,8 @@ async function boot() {
   wireLayers(construction, pointLayers);
   const door = hospital.entrances[0];
   const player = createPlayer(world, index, hospital, { x: door.x, z: door.z + 28, yaw: 0 }, construction.zoneAt);
-  setTheme(world, initialTheme());
+  setTheme(world, initialTheme(themeStore));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!themeChosen) setTheme(world, deviceTheme()); });
   captions = createCaptions($("captions"), $("captions-btn"));
   speech = createSpeech({ onStart: (text) => captions.show(text), onEnd: () => captions.end(), engine: config.voice });
   const walker = wireWalker(world, player, overhead, gauges, hospital, canvas);
@@ -517,7 +527,8 @@ async function boot() {
   });
 
   $("theme-btn").addEventListener("click", () => {
-    setTheme(world, document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    themeChosen = true;
+    setTheme(world, document.documentElement.dataset.theme === "dark" ? "light" : "dark", { persist: true });
   });
 
   $("loading").hidden = true;
