@@ -350,6 +350,55 @@ export function lineClear(interior, rings, ax, az, bx, bz, { margin = STEP_CLEAR
   }
 }
 
+// --- which way to face, stepping out of a lift --------------------------------------------
+
+/** With this much open floor ahead, a walker stepping out of a lift keeps the heading they have (m). */
+export const FACE_CLEAR_M = 6;
+const FACE_LOOK_M = 30; // no run is measured further than this
+const FACE_EVERY_M = 0.25; // metres between the points a run is measured at: thinner than a wall's margin band
+const FACE_BETTER_M = 0.5; // a turn further from the heading must open this much more floor to be taken
+
+/**
+ * Metres of floor a walker at (x, z) could walk straight ahead on heading `yaw` (three.js yaw:
+ * forward is (-sin yaw, -cos yaw)) before the walker's own collision stops them.
+ */
+export function clearRun(interior, rings, x, z, yaw, max = FACE_LOOK_M) {
+  const dx = -Math.sin(yaw);
+  const dz = -Math.cos(yaw);
+  let run = 0;
+  while (run + FACE_EVERY_M <= max && walkable(interior, rings, x + dx * (run + FACE_EVERY_M), z + dz * (run + FACE_EVERY_M))) run += FACE_EVERY_M;
+  return run;
+}
+
+/**
+ * The heading to step out of a lift with at (x, z): `preferYaw` (away from the lift) when
+ * FACE_CLEAR_M of floor lies that way; if not, the one of the eight directions along and across
+ * the floor's corridors with the longest clear run, the smaller turn from `preferYaw` on a tie.
+ * A wall a metre ahead fills the whole view; a corridor says where one is.
+ * `preferYaw` itself when the floor has no plan, or no direction is any better.
+ */
+export function openHeading(interior, rings, x, z, preferYaw) {
+  if (!interior) return preferYaw;
+  let best = { yaw: preferYaw, run: clearRun(interior, rings, x, z, preferYaw) };
+  if (best.run >= FACE_CLEAR_M) return preferYaw;
+  const { ux, uz } = interior.frame;
+  const turns = [];
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    // the corridor grid's own axes and diagonals, in the world
+    const dx = Math.cos(a) * ux - Math.sin(a) * uz;
+    const dz = Math.cos(a) * uz + Math.sin(a) * ux;
+    const yaw = Math.atan2(-dx, -dz);
+    turns.push({ yaw, turn: Math.abs(Math.atan2(Math.sin(yaw - preferYaw), Math.cos(yaw - preferYaw))) });
+  }
+  turns.sort((p, q) => p.turn - q.turn); // the smaller turn first: a larger one must earn its keep
+  for (const t of turns) {
+    const run = clearRun(interior, rings, x, z, t.yaw);
+    if (run > best.run + FACE_BETTER_M) best = { yaw: t.yaw, run };
+  }
+  return best.yaw;
+}
+
 /**
  * Where to stand after stepping out of an elevator or stairwell at (x, z): the nearest
  * corridor cell centre that is not the core's own cell and that the walker can stand on, so

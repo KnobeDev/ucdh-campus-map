@@ -260,14 +260,16 @@ export function createPlayer(world, index, hospital, spawn, zoneAt = () => null)
     state.floor = id;
     hospital.setInside(id);
     // Step out of the core into the corridor (not into a room across a wall),
-    // facing away from the box.
+    // facing away from the box; or, where that is a wall a step away, the way
+    // the corridor runs, so the view is the floor and not a blank wall.
     const out = hospital.exitSpot(id, spot.x, spot.z);
     const dx = out.x - spot.x;
     const dz = out.z - spot.z;
     const l = Math.hypot(dx, dz) || 1;
     yawObj.position.x = out.x;
     yawObj.position.z = out.z;
-    if (l > 0.01) yawObj.rotation.y = Math.atan2(-(dx / l), -(dz / l));
+    const away = l > 0.01 ? Math.atan2(-(dx / l), -(dz / l)) : yawObj.rotation.y;
+    yawObj.rotation.y = hospital.openHeading ? hospital.openHeading(id, out.x, out.z, away) : away;
   }
 
   // --- camera ownership ---------------------------------------------------------

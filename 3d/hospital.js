@@ -27,7 +27,7 @@ import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
 import { flatPatch, extrudedRing } from "./geometry.js?v=7";
 import { pointInPolygon } from "./buildings.js?v=13";
 import { labelSprite } from "./labels.js?v=6";
-import { WALL_T, wallSegments, walkable, routeIndoor, exitSpot } from "./interior-core.js?v=4";
+import { WALL_T, wallSegments, walkable, routeIndoor, exitSpot, openHeading } from "./interior-core.js?v=4";
 import { liftToward, liftReaches } from "./wayfind-core.js?v=2";
 import { landingSpot, DOOR_STEP } from "./door-core.js?v=1";
 import { pattern, padTexture, DAY_EMISSIVE } from "./designed.js?v=6";
@@ -362,6 +362,12 @@ export function buildHospital(world, hospital) {
     exitSpot(id, x, z) {
       const f = byId.get(id);
       return (f.interior && exitSpot(f.interior, shapes.get(id), x, z)) || { x, z };
+    },
+    /** The heading to step out of a lift with at (x, z): preferYaw, or the way the floor is
+     *  open if a wall is close ahead that way (interior-core openHeading). */
+    openHeading(id, x, z, preferYaw) {
+      const f = byId.get(id);
+      return f && f.interior ? openHeading(f.interior, shapes.get(id), x, z, preferYaw) : preferYaw;
     },
     /** The NEAREST entrance within r — two doors can sit within one radius of each other. */
     entranceNear(x, z, r = DOOR_RADIUS_IN) {
