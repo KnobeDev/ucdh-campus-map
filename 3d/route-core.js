@@ -40,6 +40,10 @@ const PROBE = 0.5; // metres between probes of a line against buildings and fenc
 const JOIN_WITHIN = 6; // metres off the walkway within which the line joins it at a slant
 const JOIN_AHEAD = 2.5; // ... this many times as far ahead as the walker is to the side
 const JOIN_MAX = 12; // ... and never further ahead than this
+const STAND_OUT = 0.6; // metres outside a fence or a wall the ground that stands in for a goal inside it is (nearestStandPoint)
+const STAND_EVERY = 0.5; // ... looked for this often along the fence or wall
+const STAND_MARGIN = 0.5; // ... when no ground is this much nearer the goal than the arrival distance
+const STAND_TRIES = 40; // ... the nearest of this many that a walkway reaches
 const SWITCH_WITHIN = 2.5; // metres further off than the nearest walkway another may be and still be joined (betterStart)
 const SWITCH_SAVES = 10; // ... if the route from it is shorter by more than this
 const SWITCH_TRIES = 3; // ... of this many at most
@@ -391,6 +395,53 @@ export function snapToGraph(graph, x, z, opts = {}) {
   const all = nearestOnGraph(graph, x, z, { ...opts, open, maxRadius: reach, every: true });
   // `strict`: only a walkway that can be reached that way will do (null when there is none).
   return all.sort((a, b) => a.dist - b.dist).find(clear) || (opts.strict ? null : near);
+}
+
+/**
+ * A goal no walker can get to: a point inside a fenced site, or so deep inside a building the
+ * goal does not name (a point of interest drawn inside a car park) that no ground a walker can
+ * stand on is within the arrival distance. The nearest such ground then stands in for it.
+ * @param {{x: number, z: number, code?: string}} goal  code: the building the goal IS, never in its way
+ * @param {number} radius  how near the goal counts as arrived (m)
+ * @returns {{x: number, z: number, short: number, inside: "zone" | "building", name: string | null, owner: string | null} | null}
+ *   short: metres from that ground to the goal. name: the fenced site's. owner: the building's
+ *   code (obstacleRings). null when the goal can be reached as it is.
+ */
+export function nearestStandPoint(graph, goal, radius) {
+  const { obstacles, zones = [] } = graph;
+  const solidsAt = (x, z) => (obstacles ? obstacles.cells.get(`${Math.floor(x / GRID)},${Math.floor(z / GRID)}`) || [] : []);
+  const held = [];
+  for (const zn of zones) if (pointInRing(goal.x, goal.z, zn.ring)) held.push({ ring: zn.ring, inside: "zone", name: zn.name || null, owner: null });
+  for (const i of solidsAt(goal.x, goal.z)) {
+    const owner = obstacles.owners ? obstacles.owners[i] : null;
+    if (goal.code && owner === goal.code) continue;
+    if (pointInRing(goal.x, goal.z, obstacles.rings[i])) held.push({ ring: obstacles.rings[i], inside: "building", name: null, owner });
+  }
+  if (!held.length) return null;
+  const standable = (x, z) => !zones.some((zn) => pointInRing(x, z, zn.ring)) && !solidsAt(x, z).some((i) => pointInRing(x, z, obstacles.rings[i]));
+  // Ground just outside what holds the goal, all the way round it, nearest the goal first.
+  const spots = [];
+  for (const h of held) {
+    for (let i = 0, j = h.ring.length - 1; i < h.ring.length; j = i++) {
+      const [ax, az] = h.ring[j];
+      const dx = h.ring[i][0] - ax;
+      const dz = h.ring[i][1] - az;
+      const len = Math.hypot(dx, dz);
+      if (len < 1e-6) continue;
+      const n = Math.max(1, Math.ceil(len / STAND_EVERY));
+      for (let q = 0; q <= n; q++) {
+        for (const side of [1, -1]) {
+          const x = ax + (dx * q) / n + ((dz / len) * side) * STAND_OUT;
+          const z = az + (dz * q) / n - ((dx / len) * side) * STAND_OUT;
+          if (standable(x, z)) spots.push({ x, z, short: Math.hypot(x - goal.x, z - goal.z), inside: h.inside, name: h.name, owner: h.owner });
+        }
+      }
+    }
+  }
+  spots.sort((a, b) => a.short - b.short);
+  if (!spots.length || spots[0].short <= radius - STAND_MARGIN) return null; // near enough as it is, or nowhere to stand
+  // ... that a walkway reaches in a straight line, if any of the nearest does.
+  return spots.slice(0, STAND_TRIES).find((s) => snapToGraph(graph, s.x, s.z, { strict: true })) || spots[0];
 }
 
 /** May a stretch that runs inside buildings be used by a route whose own buildings are `own`? */

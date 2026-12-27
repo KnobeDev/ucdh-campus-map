@@ -494,7 +494,8 @@ async function boot() {
   wireSenses(speech, sonar, picking, player, canvas);
   // The route network knows the buildings the walker cannot walk through, so the gold line never does.
   const graph = buildRouteGraph(data.paths, { construction: data.construction, obstacles: obstacleRings(data.buildings, data.context) });
-  const wayfinder = createWayfinder(world, { graph, hospital, player, say, ui: wayfindUi() });
+  const placeName = (code) => data.buildings.find((b) => b.code === code)?.name || null;
+  const wayfinder = createWayfinder(world, { graph, hospital, player, say, ui: wayfindUi(), placeName });
   walker.setWayfinder(wayfinder);
   const guideSound = createGuideSound({ world, player, wayfinder, speech, say, button: $("guide-btn") });
   const wayfindingWiring = wireWayfinding(data, hospital, player, wayfinder, graph, canvas, walker, session);

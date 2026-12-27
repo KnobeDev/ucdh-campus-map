@@ -79,6 +79,30 @@ export function resolveDue(solvedAt, x, z, floor) {
   return Math.hypot(x - solvedAt.x, z - solvedAt.z) >= RESOLVE_AFTER_M;
 }
 
+/**
+ * What a walker is told when the place they asked for cannot be reached and the route goes to
+ * the nearest ground instead (route-core nearestStandPoint).
+ * @param {string} name  the place asked for
+ * @param {{inside: "zone" | "building", name: string | null}} standIn  name: the fenced site's or the building's
+ * @returns {{opening: string, arrived: (metres: number) => string, summary: string, beacon: string}}
+ *   opening: said before the route's own first words.  arrived(m): said on arrival, m metres from the place.
+ *   summary: ends the line under "Guide me".  beacon: the post's label.
+ */
+export function standInWords(name, standIn) {
+  const fenced = standIn.inside === "zone";
+  const where = fenced ? "the fenced construction site" : standIn.name || "the building";
+  const outside = fenced ? "the fence" : standIn.name || "the building";
+  const opening = fenced
+    ? `${name} is inside a fenced construction site${standIn.name ? `, ${standIn.name}` : ""}. I'll guide you to the nearest point outside the fence.`
+    : `${name} is inside ${standIn.name || "a building"}, and the map has no way in. I'll guide you to the nearest point outside it.`;
+  return {
+    opening,
+    arrived: (metres) => `This is as close as the map can take you to ${name}. It is about ${Math.round(metres)} metres further on, inside ${where}.`,
+    summary: `to the nearest point outside ${outside}`,
+    beacon: `Nearest point to ${name}`,
+  };
+}
+
 /** Minutes for a walking distance, never less than one. */
 export const walkMinutes = (metres) => Math.max(1, Math.round(metres / 80));
 

@@ -6,14 +6,15 @@
 // guidance. The decisions live in wayfind-core.js; this file presents them.
 import * as THREE from "./lib/three.module.js";
 import { ribbonGeometry } from "./ground.js?v=8";
-import { route, describeLegs } from "./route-core.js?v=3";
+import { route, describeLegs, nearestStandPoint } from "./route-core.js?v=3";
 import { labelSprite } from "./labels.js?v=6";
-import { legFor, arrived, milestoneDue, settleLeg, walkMinutes, resolveDue } from "./wayfind-core.js?v=2";
+import { legFor, arrived, milestoneDue, settleLeg, walkMinutes, resolveDue, standInWords, ARRIVE_OUT } from "./wayfind-core.js?v=2";
 
 const REROUTE_EVERY = 0.7; // seconds
 const RIBBON_W = 1.2;
 
-export function createWayfinder(world, { graph, hospital, player, say, ui }) {
+/** placeName(code): a building's name by its code, for "inside Parking 3" (null if not known). */
+export function createWayfinder(world, { graph, hospital, player, say, ui, placeName = () => null }) {
   const group = new THREE.Group();
   world.scene.add(group);
   const ribbonMat = new THREE.MeshBasicMaterial({ color: 0xffbf00, transparent: true, opacity: 0.92, depthWrite: false });
@@ -22,6 +23,9 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
   let ribbon = null;
   let beacon = null; // { group, key }
   let dest = null;
+  // A place no walker can reach (inside a fenced site, deep inside a building): the ground
+  // nearest it that the route goes to instead, and the words that say so. { x, z, words } or null.
+  let standIn = null;
   let stepFree = false;
   let clock = 0;
   let lastSpokenAt = Infinity;
@@ -80,7 +84,14 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
   const here = () => ({ x: player.object.position.x, z: player.object.position.z });
   const distTo = (p) => Math.hypot(p.x - here().x, p.z - here().z);
   const door = () => hospital.entrances.find((e) => e.accessible) || hospital.entrances[0];
-  const goalPoint = () => (dest.kind === "room" ? dest.node : dest);
+  const goalPoint = () => (dest.kind === "room" ? dest.node : standIn || dest);
+  function standInFor(d) {
+    if (d.kind === "room") return null;
+    const s = nearestStandPoint(graph, d, Math.max(ARRIVE_OUT, d.radius || 0));
+    if (!s) return null;
+    const name = s.inside === "zone" ? s.name : placeName(s.owner);
+    return { x: s.x, z: s.z, words: standInWords(d.name, { inside: s.inside, name }) };
+  }
 
   /** Show one leg: ribbon, beacon, steps, summary, and speech on change or milestone. */
   function present({ pts, y, beaconAt, beaconText, steps, summary, remaining, opening, changed }) {
@@ -100,7 +111,7 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
   // --- legs ---------------------------------------------------------------------
 
   function outdoorLeg(changed) {
-    const goal = dest.kind === "room" ? door() : dest;
+    const goal = dest.kind === "room" ? door() : standIn || dest;
     const r = route(graph, here(), goal, { stepFree });
     if (!r.ok) {
       clearScene();
@@ -118,11 +129,11 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
     present({
       pts: r.pts, y: 0.12,
       beaconAt: { x: goal.x, z: goal.z, y: 0 },
-      beaconText: dest.kind === "room" ? `${goal.label || "Entrance"} → ${dest.name}` : dest.name,
+      beaconText: dest.kind === "room" ? `${goal.label || "Entrance"} → ${dest.name}` : standIn ? standIn.words.beacon : dest.name,
       steps,
-      summary: `${m} m · about ${mins} min${stepFree ? " · step-free" : ""}`,
+      summary: `${m} m · about ${mins} min${stepFree ? " · step-free" : ""}${standIn ? ` · ${standIn.words.summary}` : ""}`,
       remaining: r.length,
-      opening: `Guiding you to ${dest.name}: ${m} metres, about ${mins} minute${mins === 1 ? "" : "s"}. ${steps[0] || ""}`,
+      opening: `${standIn ? `${standIn.words.opening} ` : `Guiding you to ${dest.name}: `}${m} metres, about ${mins} minute${mins === 1 ? "" : "s"}. ${steps[0] || ""}`,
       changed,
     });
   }
@@ -212,6 +223,7 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
     },
     guideTo(d) {
       dest = d;
+      standIn = standInFor(d);
       tracker = {};
       solvedAt = null;
       lastSpokenAt = Infinity;
@@ -223,6 +235,7 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
       if (!dest) return;
       const name = dest.name;
       dest = null;
+      standIn = null;
       tracker = {};
       clearScene();
       ui.steps([]);
@@ -235,11 +248,13 @@ export function createWayfinder(world, { graph, hospital, player, say, ui }) {
       clock += dt;
       if (clock < REROUTE_EVERY) return;
       clock = 0;
-      if (arrived(dest, player.state.floor, distTo(goalPoint()))) {
+      // The ground that stands in for a place is reached from the usual few steps away.
+      if (arrived(standIn ? { kind: dest.kind } : dest, player.state.floor, distTo(goalPoint()))) {
         const name = dest.name;
+        const short = standIn && standIn.words.arrived(distTo(dest));
         api.stop(true);
-        say(`You have arrived at ${name}.`);
-        ui.summary(`Arrived at ${name}.`);
+        say(short || `You have arrived at ${name}.`);
+        ui.summary(short ? `Nearest point to ${name}.` : `Arrived at ${name}.`);
         return;
       }
       replan(false);
