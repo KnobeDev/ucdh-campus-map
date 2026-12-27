@@ -8,6 +8,8 @@ const inkOn = (background) => window.Ink.on(background);
 const TAB_OF = { browse: "find", detail: "find", floorplan: "find", route: "route" };
 const TAB_IDS = { find: "sb-tab-find", route: "sb-tab-route" };
 const PANEL_ID = "sb-panel";
+// What a search result with no card of its own does when picked (its second line says so).
+const START_HERE = "Directions from here";
 
 function Sidebar({
   selectedId, setSelectedId,
@@ -76,6 +78,15 @@ function Sidebar({
       cat: window.BUILDINGS.find(b => b.code === d.building)?.cat || "clinic",
       sub: `in Building ${d.building}${d.note ? " · " + d.note : ""}`,
     })),
+    // A door opens its building's card, as a department does.
+    ...(window.ENTRANCES || []).filter(en => en.label && window.BUILDINGS.some(b => b.code === en.building)).map(en => {
+      const b = window.BUILDINGS.find(x => x.code === en.building);
+      return { id: `ent-${en.id}`, kind: "department", code: b.code, name: en.label, cat: b.cat, sub: `Entrance · ${b.name}` };
+    }),
+    // A stop or a point of interest has no card: picking it starts a walk from there.
+    ...(window.SHUTTLE_STOPS || []).map(st => ({ id: `S_${st.id}`, kind: "start", name: st.name, glyph: "⛟", color: "#0E7C66", sub: `Shuttle stop · ${START_HERE}` })),
+    ...(window.BUS_STOPS || []).map(st => ({ id: `BUS_${st.id}`, kind: "start", name: st.name, glyph: "⛟", color: "#0E7C66", sub: `Bus stop · ${START_HERE}` })),
+    ...(window.POIS || []).filter(poi => poi.name).map(poi => ({ id: `POI_${poi.id}`, kind: "start", name: poi.name, glyph: "★", color: "#C8102E", sub: `Point of interest · ${START_HERE}` })),
   ], []);
 
   const results = useMemo(() => {
@@ -158,6 +169,12 @@ function Sidebar({
   const handleSelectItem = (item) => {
     opener.current = null; // opened from the search: Back returns to the search
     setQuery("");
+    if (item.kind === "start") {
+      // The result goes away with the search: the panel's heading takes focus (the effect above).
+      setRouteFromId(item.id);
+      setPanelMode("route");
+      return;
+    }
     if (item.kind === "department") {
       setSelectedId(item.code);
     } else {
@@ -274,13 +291,14 @@ function Sidebar({
                 // parking sub-type color directly. Falls back gracefully when the
                 // item isn't a parking lot.
                 const bForLookup = it.cat === "parking" ? (window.BUILDINGS.find(b => b.code === it.code) || it) : null;
-                const color = it.cat === "parking" ? window.parkingColorOf(bForLookup) : (window.CATEGORIES[it.cat]?.color || "#5A6470");
+                const color = it.color || (it.cat === "parking" ? window.parkingColorOf(bForLookup) : (window.CATEGORIES[it.cat]?.color || "#5A6470"));
                 return (
                   <button key={it.id} className="sb-result"
-                    onMouseEnter={() => setHoveredId(it.code)}
+                    onMouseEnter={() => setHoveredId(it.code || null)}
                     onMouseLeave={() => setHoveredId(null)}
                     onClick={() => handleSelectItem(it)}>
-                    <span className="sb-result-badge" style={{ background: color, color: inkOn(color) }}>{it.code}</span>
+                    {/* A place's letter code, or for a stop or a point a sign that is not read out. */}
+                    <span className="sb-result-badge" style={{ background: color, color: inkOn(color) }} aria-hidden={it.glyph ? "true" : undefined}>{it.glyph || it.code}</span>
                     <span className="sb-result-text">
                       <span className="sb-result-name">{it.name}</span>
                       <span className="sb-result-sub">{it.sub}</span>
