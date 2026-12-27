@@ -492,7 +492,7 @@ function Sidebar({
 
             <div className="sb-detail-actions">
               <button className="sb-btn primary" onClick={() => {
-                setRouteToId(`${isParkingSelected ? "P" : "B"}_${selected.code}`);
+                setRouteToId(`B_${selected.code}`); // a car park is a place like any other (routing.jsx: B_<code>)
                 setPanelMode("route");
               }}>
                 <span style={{ marginRight: 6 }} aria-hidden="true">↝</span> Directions to here
@@ -507,7 +507,7 @@ function Sidebar({
                 </button>
               )}
               <button className="sb-btn" onClick={() => {
-                setRouteFromId(`${isParkingSelected ? "P" : "B"}_${selected.code}`);
+                setRouteFromId(`B_${selected.code}`);
                 setPanelMode("route");
               }}>
                 Directions from here
