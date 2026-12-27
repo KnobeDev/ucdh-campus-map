@@ -53,9 +53,20 @@ export function formatUntilDate(s) {
   return p ? `${p.d} ${MONTHS[p.m - 1]} ${p.y}` : null;
 }
 
-/** The sign's text: "Caution — construction site until <date | further notice>". */
+/**
+ * When a closure ends, as visitors read it: "15 March 2027", or the year alone ("2030") where
+ * only the year is known (endYearOnly: the day stored is a stand-in, the year's last, so the
+ * closure holds through the whole year). Null with no end date, or one that cannot be read.
+ */
+export function untilText(zone) {
+  const p = parseIsoDate(zone?.endDate);
+  if (!p) return null;
+  return zone.endYearOnly ? String(p.y) : `${p.d} ${MONTHS[p.m - 1]} ${p.y}`;
+}
+
+/** The sign's text: "Caution — construction site until <date | year | further notice>". */
 export function cautionText(zone) {
-  const until = formatUntilDate(zone?.endDate) || "further notice";
+  const until = untilText(zone) || "further notice";
   return `Caution — construction site until ${until}`;
 }
 

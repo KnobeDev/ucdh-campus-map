@@ -379,7 +379,7 @@ test("the VR view", { skip, timeout: 900_000 }, async (t) => {
 
     // a solid building straight ahead: stand a few metres south of one, facing it
     const spot = await page.evaluate(async () => {
-      const { footprintAt } = await import("/3d/buildings.js?v=14");
+      const { footprintAt } = await import("/3d/buildings.js?v=15");
       const { index, player } = window.__ucd3d;
       for (const list of index.cells.values()) {
         for (const e of list) {
@@ -439,7 +439,7 @@ test("the VR view", { skip, timeout: 900_000 }, async (t) => {
     // wallSpot.edge is the first clear ground found in half-metre steps: the wall is within 0.5 m north of it
     assert.ok(at.hz > wallSpot.edge - 0.5, `the head did not go through the wall (head z ${at.hz.toFixed(2)}, wall by ${wallSpot.edge})`);
     assert.strictEqual(await page.evaluate(async ([x, z]) => {
-      const { footprintAt } = await import("/3d/buildings.js?v=14");
+      const { footprintAt } = await import("/3d/buildings.js?v=15");
       return !!footprintAt(window.__ucd3d.index, x, z, true);
     }, [at.hx, at.hz]), false, "the head is not inside the building");
     assert.ok(Math.abs(at.hz - at.z) < 0.15, "the head is held on the walker");

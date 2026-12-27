@@ -103,3 +103,13 @@ test("caution: the campus's own calendar day is Sacramento's, whatever the clock
   assert.strictEqual(campusToday(new Date("2026-07-01T07:00:00Z")), "2026-07-01");
   assert.match(campusToday(), /^\d{4}-\d{2}-\d{2}$/);
 });
+
+test("caution: where only the year is known, the sign and the list give the year and no day", async () => {
+  const { cautionText, zoneListText, untilText } = await import(CORE);
+  const zone = { name: "Central Utility Plant upgrade", endDate: "2030-12-31", endYearOnly: true };
+  assert.strictEqual(untilText(zone), "2030");
+  assert.strictEqual(cautionText(zone), "Caution — construction site until 2030");
+  assert.strictEqual(zoneListText(zone), "Central Utility Plant upgrade — Caution — construction site until 2030");
+  assert.strictEqual(untilText({ endDate: "2030-12-31" }), "31 December 2030");
+  assert.strictEqual(untilText({ endDate: null, endYearOnly: true }), null);
+});

@@ -2631,6 +2631,8 @@
         ]
       ],
       "startDate": "2026-01-01",
+      "endDate": "2030-12-31",
+      "endYearOnly": true,
       "affects": [
         "CP"
       ],

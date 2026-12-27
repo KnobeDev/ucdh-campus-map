@@ -33,7 +33,7 @@ function markUnderConstruction(buildings, zones, today = new Date().toISOString(
         const zone = active.find((z) => fractionInside(f.ring, z.ring) >= INSIDE_FRACTION);
         if (!zone) return f;
         covers.set(zone.id, Math.max(covers.get(zone.id), f.height));
-        return { ...f, underConstruction: { zoneId: zone.id, endDate: zone.endDate || null } };
+        return { ...f, underConstruction: { zoneId: zone.id, endDate: zone.endDate || null, ...(zone.endYearOnly ? { endYearOnly: true } : {}) } };
       }),
     };
   });

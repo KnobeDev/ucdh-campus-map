@@ -259,4 +259,18 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
     }
     await page.close();
   });
+
+  await t.test("closures: the Central Utility Plant reads \"until 2030\" with no day, in the list and on the map", async () => {
+    const { page, problems } = await open();
+    // Only the year is known (endYearOnly), so the stored day, the year's last, must not be shown.
+    const title = await page.locator(".map-wrap svg title").evaluateAll((els) => els.map((el) => el.textContent).find((x) => x.includes("Central Utility Plant upgrade")));
+    assert.strictEqual(title, "Construction: Central Utility Plant upgrade · until 2030");
+    await page.getByRole("button", { name: "Construction" }).click();
+    const item = await page.locator(".sb-notice-list li").evaluateAll((els) => els.map((el) => el.textContent).find((x) => x.includes("Central Utility Plant upgrade")));
+    assert.match(item, /· until 2030(?!-)/, item);
+    const all = await page.evaluate(() => document.documentElement.outerHTML);
+    assert.ok(!all.includes("2030-12-31"), "the stand-in day is on the page");
+    assert.deepStrictEqual(problems, []);
+    await page.close();
+  });
 });

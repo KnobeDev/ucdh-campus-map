@@ -193,7 +193,7 @@
     var constructionZones = {};
     (data.construction || []).forEach(function (z) {
       constructionZones[z.id] = {
-        id: z.id, name: z.name, startDate: z.startDate || null, endDate: z.endDate || null,
+        id: z.id, name: z.name, startDate: z.startDate || null, endDate: z.endDate || null, endYearOnly: !!z.endYearOnly,
         affects: z.affects || [], notes: z.notes || "",
         points: z.ring.map(function (q) { return at(q[0], q[1]); }),
       };

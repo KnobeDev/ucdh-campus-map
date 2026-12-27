@@ -102,14 +102,18 @@ test("route: a route to the Rehabilitation Hospital, the Broadway Building or th
   }
 });
 
-test("route: the Central Utility Plant site has no end date, so it stays fenced and routes go round it in any later year", async () => {
+test("route: the Central Utility Plant site is fenced through 2030, so routes go round it until the year is out", async () => {
   const { core } = await load();
   const site = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "3d", "campus-data.site.json"), "utf8"));
   const zone = site.construction.find((z) => z.id === "cz_cp_2026");
   assert.ok(zone, "the site data lost the Central Utility Plant closure");
-  assert.ok(!zone.endDate, `the closure has an end date again (${zone.endDate}); the owner (2026-12-27) wants it fenced until further notice`);
-  assert.ok(core.isZoneActive(zone, "2031-01-01"));
-  const withIt = core.buildRouteGraph(site.paths, { construction: [zone], today: "2031-01-01" });
+  // The owner (2026-12-27): construction until 2030; only the year is known, so the day is a stand-in.
+  assert.strictEqual(zone.endDate, "2030-12-31");
+  assert.strictEqual(zone.endYearOnly, true, "visitors would read 31 December 2030, a day nobody has given");
+  assert.ok(core.isZoneActive(zone, "2027-01-01"));
+  assert.ok(core.isZoneActive(zone, "2030-12-31"));
+  assert.ok(!core.isZoneActive(zone, "2031-01-01"));
+  const withIt = core.buildRouteGraph(site.paths, { construction: [zone], today: "2030-12-31" });
   assert.strictEqual(withIt.activeZones, 1);
   assert.ok(withIt.zonesCut >= 1, "the fenced site cut no walkway, so routes would run through it");
 });

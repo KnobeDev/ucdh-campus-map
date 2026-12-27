@@ -408,7 +408,7 @@ function CampusMap({
           return (
             <g key={z.id} pointerEvents="none">
               <polygon points={ptsAttr} fill="url(#czStripes)" stroke="#7A0019" strokeWidth="1.5" />
-              <title>{`Construction: ${z.name}${" · until " + (z.endDate || "further notice")}`}</title>
+              <title>{`Construction: ${z.name}${" · until " + (z.endDate ? (z.endYearOnly ? z.endDate.slice(0, 4) : z.endDate) : "further notice")}`}</title>
               <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle"
                 fontSize="10" fontWeight="800" fill="#7A0019"
                 stroke="#FFF8E0" strokeWidth="2.5" paintOrder="stroke">

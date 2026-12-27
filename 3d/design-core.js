@@ -1,6 +1,6 @@
 // Where things stand on a designed building's roof (tools/lib/designs.js says
 // which buildings have a design). Pure: no three.js, so the node tests check it.
-import { formatUntilDate } from "./caution-core.js?v=2";
+import { untilText } from "./caution-core.js?v=3";
 
 /**
  * What identify says about a building site, after its floors: that it is one,
@@ -8,7 +8,7 @@ import { formatUntilDate } from "./caution-core.js?v=2";
  */
 export function siteStatus(f) {
   if (!f || !f.underConstruction) return null;
-  const until = formatUntilDate(f.underConstruction.endDate);
+  const until = untilText(f.underConstruction);
   return `under construction${until ? ` until ${until}` : ""}${f.design ? ", shown as the finished design" : ""}`;
 }
 

@@ -257,6 +257,8 @@ const buildConstruction = (curated) =>
     name: z.name,
     startDate: z.startDate || null,
     endDate: z.endDate || null,
+    // only the year is known: the day stored is a stand-in (the year's last), and visitors read the year alone
+    ...(z.endYearOnly ? { endYearOnly: true } : {}),
     affects: z.affects || [],
     notes: z.notes || null,
     ring: roundRing(cleanRing(pxPolyToEnu(z.points))),
