@@ -54,6 +54,28 @@ test("the 3D page's controls around the scene", { skip: !PLAYWRIGHT && "set PLAY
   const CONTROLS = [["over-zoom-in", "Zoom in"], ["over-zoom-out", "Zoom out"], ["over-turn-left", "Turn left"],
     ["over-turn-right", "Turn right"], ["over-tilt-up", "Tilt up"], ["over-tilt-down", "Tilt down"]];
 
+  /** The overhead view's six buttons: whole on screen and inside the menu's box, 44 px, reached by a
+   *  pointer at their centres, clear of everything else drawn around the scene, a caption included. */
+  const controlsClear = async (page, at) => {
+    await page.waitForTimeout(600); // the joystick and the gauges re-place themselves
+    const size = await page.evaluate(() => ({ vw: innerWidth, vh: innerHeight }));
+    const hud = await box(page, "#hud");
+    for (const [id] of CONTROLS) {
+      const r = await box(page, `#${id}`);
+      assert.ok(r && r.left >= 0 && r.top >= 0 && r.right <= size.vw && r.bottom <= size.vh, `${at}: ${id} whole on screen ${JSON.stringify(r)}`);
+      assert.ok(r.bottom <= hud.bottom && r.right <= hud.right, `${at}: ${id} is not cut off by the menu's own box ${JSON.stringify(r)} in ${JSON.stringify(hud)}`);
+      assert.ok(r.bottom - r.top >= 44 && r.right - r.left >= 44, `${at}: ${id} is a 44 px target`);
+      assert.strictEqual(await onTop(page, `#${id}`), true, `${at}: nothing covers ${id}`);
+      for (const other of ["#minimap", "#joystick", "#heading-strip", "#pitch-scale", "#captions"]) {
+        assert.ok(!hits(r, await box(page, other)), `${at}: ${id} clear of ${other}`);
+      }
+      const fits = await page.locator(`#${id}`).evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight);
+      assert.ok(fits, `${at}: ${id} holds its words`);
+    }
+    const j = await box(page, "#joystick");
+    if (j) assert.ok(j.left >= 0 && j.bottom <= size.vh && !hits(j, await box(page, "#hud")) && !hits(j, await box(page, "#minimap")), `${at}: the joystick is clear too`);
+  };
+
   await t.test("a phone: the credit, the inset map's buttons, captions with no voice to speak, and the overhead buttons", async () => {
     const { page, errors } = await door({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     await enter(page);
@@ -109,23 +131,7 @@ test("the 3D page's controls around the scene", { skip: !PLAYWRIGHT && "set PLAY
       assert.strictEqual(await b.getAttribute("aria-label"), null, `${id}: its words are its name`);
       assert.strictEqual(await b.evaluate((el) => el.tagName + ":" + el.type), "BUTTON:button");
     }
-    const clear = async (at) => {
-      await page.waitForTimeout(600); // the joystick and the gauges re-place themselves
-      const size = await view();
-      for (const [id] of CONTROLS) {
-        const r = await box(page, `#${id}`);
-        assert.ok(r && r.left >= 0 && r.top >= 0 && r.right <= size.vw && r.bottom <= size.vh, `${at}: ${id} whole on screen ${JSON.stringify(r)}`);
-        assert.ok(r.bottom - r.top >= 44 && r.right - r.left >= 44, `${at}: ${id} is a 44 px target`);
-        assert.strictEqual(await onTop(page, `#${id}`), true, `${at}: nothing covers ${id}`);
-        for (const other of ["#minimap", "#joystick", "#heading-strip", "#pitch-scale"]) {
-          assert.ok(!hits(r, await box(page, other)), `${at}: ${id} clear of ${other}`);
-        }
-        const fits = await page.locator(`#${id}`).evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight);
-        assert.ok(fits, `${at}: ${id} holds its words`);
-      }
-      const j = await box(page, "#joystick");
-      if (j) assert.ok(j.left >= 0 && j.bottom <= size.vh && !hits(j, await box(page, "#hud")) && !hits(j, await box(page, "#minimap")), `${at}: the joystick is clear too`);
-    };
+    const clear = (at) => controlsClear(page, at);
     await clear("390 x 844");
 
     const gauge = () => text(page, "#gauge-text");
@@ -218,6 +224,53 @@ test("the 3D page's controls around the scene", { skip: !PLAYWRIGHT && "set PLAY
     assert.strictEqual(await theme(), "dark", "a choice is kept while the map is open");
     const kept = await page.evaluate(() => Object.keys(localStorage));
     assert.ok(!kept.includes("ucdh3d-theme"), `the site build stores no theme: ${kept}`);
+    assert.deepStrictEqual(errors, []);
+    await page.close();
+  });
+
+  // The overhead announcement is a long caption. On a small window it was drawn over Menu and the
+  // six buttons, took the pointer from two of them at 400% zoom, the menu's box cut off the lower
+  // row, and at 320 px wide the taller menu left no row for the heading strip (2026-12-27).
+  for (const [width, height, touch, strip] of [[320, 256, false, false], [480, 270, false, false], [320, 640, true, true], [360, 640, true, true]]) {
+    await t.test(`the overhead view on a small window (${width} x ${height}${touch ? ", touch" : ""}): a caption is clear of Menu and the buttons, and all of it can be read`, async () => {
+      const { page, errors } = await door({ viewport: { width, height }, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+      await enter(page);
+      await page.locator("#scene").focus();
+      await page.keyboard.press("v");
+      await page.waitForFunction(() => !document.getElementById("gauges").hidden);
+      const at = `${width} x ${height}`;
+      await controlsClear(page, at);
+      assert.match(await caption(page) ?? "", /^Overhead view, facing north/, "the announcement is up as a caption (nothing can speak here)");
+      const c = await box(page, "#captions");
+      assert.ok(c.left >= 0 && c.top >= 0 && c.right <= width && c.bottom <= height, `${at}: the caption is on screen ${JSON.stringify(c)}`);
+      assert.ok(!hits(c, await box(page, "#hud-toggle")), `${at}: the caption is clear of Menu`);
+      assert.ok(!hits(c, await box(page, "#hud")), `${at}: and of the menu's whole box`);
+      const read = await page.locator("#captions").evaluate((el) => ({
+        over: el.scrollHeight > el.clientHeight + 1, scrolls: getComputedStyle(el).overflowY === "auto", pointer: getComputedStyle(el).pointerEvents, lines: el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
+      }));
+      if (read.over) assert.ok(read.scrolls && read.pointer === "auto" && read.lines >= 2, `${at}: a caption too long for its room scrolls under a pointer ${JSON.stringify(read)}`);
+      else assert.strictEqual(read.pointer, "none", `${at}: a caption that fits takes no pointer from the scene`);
+      if (strip) assert.ok(await box(page, "#heading-strip"), `${at}: the heading strip has its row`);
+      assert.strictEqual(await onTop(page, "#hud-toggle"), true, `${at}: Menu is reached at its centre`);
+      assert.deepStrictEqual(errors, []);
+      await page.close();
+    });
+  }
+
+  await t.test("a phone held sideways with the menu open: the overhead buttons are clear of the inset map", async () => {
+    const { page, errors } = await door({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    await enter(page);
+    if (await page.locator("#hud-toggle").getAttribute("aria-expanded") !== "true") await page.locator("#hud-toggle").tap();
+    await page.locator("#scene").focus();
+    await page.keyboard.press("v");
+    await page.waitForFunction(() => !document.getElementById("gauges").hidden);
+    await page.waitForTimeout(600);
+    for (const [id] of CONTROLS) {
+      const r = await box(page, `#${id}`);
+      assert.ok(!hits(r, await box(page, "#minimap")), `${id} clear of the inset map ${JSON.stringify(r)}`);
+      assert.strictEqual(await onTop(page, `#${id}`), true, `nothing covers ${id}`);
+      assert.ok(r.bottom - r.top >= 44 && r.right - r.left >= 44, `${id} is a 44 px target`);
+    }
     assert.deepStrictEqual(errors, []);
     await page.close();
   });

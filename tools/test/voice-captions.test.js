@@ -112,3 +112,17 @@ test("captions: a line shown for a time is not cut short when the voice lets go 
     assert.strictEqual(el.hidden, true);
   });
 });
+
+// A caption steps down from the collapsed menu when it would lie over it: the overhead view's
+// Zoom, Turn and Tilt buttons make the menu as wide as a small window, and the long overhead
+// announcement was drawn over them (2026-12-27).
+test("captions: the room a caption leaves the collapsed menu", async () => {
+  const { hudClear } = await import(CAPTIONS);
+  const hud = { left: 12, top: 12, right: 308, bottom: 122 };
+  const over = { left: 12, top: 27, right: 308, bottom: 225 };
+  assert.strictEqual(hudClear({ hud, caption: over, gap: 12 }), 134, "from the screen's top to the menu's bottom and a gap");
+  assert.strictEqual(hudClear({ hud: { ...hud, right: 121 }, caption: { left: 211, top: 12, right: 308, bottom: 244 }, gap: 12 }), 0, "a caption beside the menu keeps its whole column");
+  assert.strictEqual(hudClear({ hud: { ...hud, right: 121 }, caption: { left: 125, top: 12, right: 308, bottom: 244 }, gap: 12 }), 134, "nearer than the gap counts as over it");
+  assert.strictEqual(hudClear({ hud: null, caption: over, gap: 12 }), 0, "no collapsed menu, nothing to clear");
+  assert.strictEqual(hudClear({ hud, caption: null, gap: 12 }), 0);
+});
