@@ -33,6 +33,7 @@
     service: "#ffffff", serviceCasing: "#7d796f",
     foot: "#7a5a2c", cycle: "#2c6a99", steps: "#5a4526",
     markerEdge: "#022851",      // the ring round a building shown as a marker (map.jsx)
+    match: "#022851",           // the outline of a place the "Filter map" chips matched (map.jsx)
   });
 
   // What an OpenStreetMap land-use ring is drawn as; anything else (retail, residential,

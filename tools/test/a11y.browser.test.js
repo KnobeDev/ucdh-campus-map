@@ -232,7 +232,7 @@ test("the 2D page's accessibility", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODUL
     }));
     assert.ok(want.clinics >= 3 && want.outlined >= 2, "the data has clinics, most with outlines");
     assert.strictEqual(await page.locator(".sb-filter-result").count(), 0, "nothing is said about a filter that is off");
-    await page.getByRole("button", { name: "Clinic", exact: true }).click();
+    await page.getByRole("button", { name: "Clinic / Health", exact: true }).click();
     const words = new RegExp(`^${want.clinics} places highlighted on the map`);
     await page.waitForFunction(() => /highlighted on the map/.test(document.querySelector(".sidebar [role=status]").textContent));
     assert.match(await status(page), words);
@@ -248,7 +248,7 @@ test("the 2D page's accessibility", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODUL
     const widths = await page.locator(".map-wrap svg path.bldg-match").evaluateAll((els) => els.map((el) => Number(el.getAttribute("stroke-width"))).sort((a, b) => b - a));
     assert.ok(widths[0] >= widths[1] + 1.5, `the selected one is drawn heavier: ${widths.slice(0, 3)}`);
     await page.getByRole("button", { name: "Back" }).click();
-    await page.getByRole("button", { name: "Clinic", exact: true }).click();
+    await page.getByRole("button", { name: "Clinic / Health", exact: true }).click();
     await page.waitForFunction(() => /every place is shown/.test(document.querySelector(".sidebar [role=status]").textContent));
     assert.strictEqual(await page.locator(".sb-filter-result").count(), 0);
     assert.strictEqual(await page.locator(".map-wrap svg path.bldg-match").count(), 0);

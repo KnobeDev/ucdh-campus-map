@@ -141,12 +141,18 @@ function Sidebar({
     ? window.DEPARTMENTS.filter(d => d.building === selected.code)
     : [];
 
+  /** What a set of filter chips leaves highlighted, in words; "" when none is on. */
+  const filterResult = (set) => {
+    if (set.size === 0) return "";
+    const n = window.BUILDINGS.filter(b => set.has(b.cat)).length;
+    return n === 0 ? "No place of this kind is on the map." : `${n} place${n === 1 ? "" : "s"} highlighted on the map.`;
+  };
   const toggleFilter = (cat) => {
-    setFilters(prev => {
-      const next = new Set(prev);
-      if (next.has(cat)) next.delete(cat); else next.add(cat);
-      return next;
-    });
+    const next = new Set(filters);
+    if (next.has(cat)) next.delete(cat); else next.add(cat);
+    setFilters(next);
+    // The highlight is the filter's only result: it is said too, and shown in words under the chips.
+    say(filterResult(next) || "Filter off: every place is shown.");
   };
 
   const handleSelectItem = (item) => {
@@ -320,6 +326,7 @@ function Sidebar({
                     Parking
                   </button>
                 </div>
+                {filters.size > 0 && <p className="sb-results-note sb-filter-result">{filterResult(filters)}</p>}
               </CollapsibleSection>
 
               <CollapsibleSection title="Layers" open={layersOpen} setOpen={setLayersOpen}>

@@ -4,6 +4,9 @@
 
 const { useState, useEffect, useRef } = React;
 
+// The outline of a place the "Filter map" chips matched (measured in tools/test/site-data.test.js).
+const MATCH_INK = window.DrawnBasemap.INK.match;
+
 function CampusMap({
   selectedId, hoveredId, onHover, onSelect,
   filters, route, routeFromId, routeToId, recomputeRoute,
@@ -159,13 +162,16 @@ function CampusMap({
           const isSel = selectedId === b.code;
           const isHov = hoveredId === b.code;
           const dim = filters.size > 0 && !isF;
+          const matched = filters.size > 0 && isF;
           const path = window.buildingPath(b);
           const bbox = window.buildingBBox(b);
           if (dim && !isSel && !isHov) return (
             <g key={b.code} onMouseEnter={() => onHover(b.code)} onMouseLeave={() => onHover(null)}
                onClick={() => { if (!draggedRef.current) onSelect(b.code); }}
-               style={{ cursor:"pointer", opacity: 0 }}>
-              <path d={path} fill="transparent" />
+               style={{ cursor:"pointer" }}>
+              {/* Not what was asked for: on the drawn map it is washed towards the ground, so
+                  the matches stand out by more than their outline. (The picture is greyed above.) */}
+              <path d={path} fill={drawn && !b.marker ? window.DrawnBasemap.INK.ground : "transparent"} fillOpacity={drawn && !b.marker ? 0.6 : 0} />
             </g>
           );
           const catColor = b.cat === "parking"
@@ -197,10 +203,13 @@ function CampusMap({
                onClick={() => { if (!draggedRef.current) onSelect(b.code); }}
                style={{ cursor:"pointer" }}>
               {/* Shape */}
-              <path d={path}
+              {/* A place the filter matched is outlined in one dark ink, whatever its category:
+                  several category colours are under 3:1 on the ground (SC 1.4.11). The colour
+                  is its fill. The selected place among them has the heavier line. */}
+              <path d={path} className={matched ? "bldg-match" : undefined}
                 fill={isSel ? `${catColor}40` : (isHov ? `${catColor}30` : (filters.size > 0 ? `${catColor}40` : (showHotspots ? `${catColor}11` : "transparent")))}
-                stroke={isSel ? "#022851" : (isHov ? catColor : (filters.size > 0 ? catColor : (showHotspots ? `${catColor}55` : "transparent")))}
-                strokeWidth={isSel ? 3 : (isHov ? 2 : (filters.size > 0 ? 2 : 1))}
+                stroke={isSel ? "#022851" : (matched ? MATCH_INK : (isHov ? catColor : (showHotspots ? `${catColor}55` : "transparent")))}
+                strokeWidth={isSel ? (matched ? 4.5 : 3) : (matched ? (isHov ? 3 : 2.5) : (isHov ? 2 : 1))}
                 strokeLinejoin="round" />
               {/* Code badge */}
               {(isSel || isHov || showLabels) && bbox.w >= 40 && (
