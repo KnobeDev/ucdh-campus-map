@@ -8,6 +8,9 @@ const inkOn = (background) => window.Ink.on(background);
 const TAB_OF = { browse: "find", detail: "find", floorplan: "find", route: "route" };
 const TAB_IDS = { find: "sb-tab-find", route: "sb-tab-route" };
 const PANEL_ID = "sb-panel";
+// The middle of a place's box. (Its x, y alone is the box's top-left corner, which ranked a
+// car park by how far west and north it began.)
+const middleOf = (b) => { const box = window.buildingBBox(b); return { x: box.x + box.w / 2, y: box.y + box.h / 2 }; };
 // What a search result with no card of its own does when picked (its second line says so).
 const START_HERE = "Directions from here";
 
@@ -575,7 +578,7 @@ function Sidebar({
                 <SectionHeader level={3}>Nearby parking</SectionHeader>
                 <ul className="sb-deps">
                   {window.BUILDINGS.filter(b => b.cat === "parking")
-                    .map(p => ({ ...p, d: Math.hypot(selected.x - p.x, selected.y - p.y) }))
+                    .map(p => ({ ...p, d: Math.hypot(middleOf(selected).x - middleOf(p).x, middleOf(selected).y - middleOf(p).y) }))
                     .sort((a, bb) => a.d - bb.d)
                     .slice(0, 3)
                     .map(p => (
