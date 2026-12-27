@@ -5,12 +5,20 @@ const assert = require("node:assert");
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
+const geom = require("../lib/geom");
 
 const DATA = path.join(__dirname, "..", "..", "3d", "campus-data.json");
 const CORE = pathToFileURL(path.join(__dirname, "..", "..", "3d", "route-core.js")).href;
 
 const load = async () => ({ core: await import(CORE), data: JSON.parse(fs.readFileSync(DATA, "utf8")) });
 const building = (data, code) => data.buildings.find((b) => b.code === code);
+/** Metres from a point to the nearest edge of an outline. */
+const distToRing = (ring, x, z) => Math.min(...ring.map(([ax, az], i) => {
+  const [bx, bz] = ring[(i + 1) % ring.length];
+  const dx = bx - ax, dz = bz - az;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(ax + dx * t - x, az + dz * t - z);
+}));
 
 test("route: the graph joins OSM ways at shared junction nodes", async () => {
   const { core, data } = await load();
@@ -78,4 +86,18 @@ test("route: with no day given, a zone lasts to the end of its last day on the c
   assert.strictEqual(core.buildRouteGraph(data.paths, { construction: [{ ring, ...zone }] }).activeZones, 1);
   t.mock.timers.setTime(new Date("2027-01-01T08:00:00Z").getTime()); // midnight in Sacramento
   assert.ok(!core.isZoneActive(zone), "the zone outlived its last day");
+});
+
+test("route: a route to the Rehabilitation Hospital, the Broadway Building or the Center for Health and Technology ends at the building", async () => {
+  const { core, data } = await load();
+  const g = core.buildRouteGraph(data.paths, { construction: data.construction, today: "2026-12-26", obstacles: core.obstacleRings(data.buildings, data.context) });
+  for (const code of ["BB", "F", "G"]) {
+    const b = building(data, code);
+    const r = core.route(g, { x: -320, z: -288 }, { ...b.center, code });
+    assert.ok(r.ok, `${code}: ${r.reason}`);
+    const [x, z] = r.pts[r.pts.length - 1];
+    // inside the outline, or (a goal deep inside is stood in for by the ground at its wall) a step outside it
+    const off = Math.min(...b.footprints.map((f) => (geom.contains(f.ring, [x, z]) ? 0 : distToRing(f.ring, x, z))));
+    assert.ok(off < 2, `${code}: the route ends ${off.toFixed(1)} m off the building's outline`);
+  }
 });

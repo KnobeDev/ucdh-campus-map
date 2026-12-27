@@ -110,6 +110,21 @@ for (const [file, data] of [["campus-data.json", FULL], ["campus-data.site.json"
     }
   });
 
+  test(`${file}: every building with an OpenStreetMap outline has its name and its Guide me target on that outline`, () => {
+    // The schematic box of the Rehabilitation Hospital and of the Broadway Building stood 47 m
+    // and 56 m from the building (the Broadway Building's across Broadway), and the Center for
+    // Health and Technology's stood in the Education Building next door.
+    const off = [];
+    for (const b of data.buildings) {
+      const osm = b.footprints.filter((f) => f.geomSource === "osm");
+      if (osm.length && !osm.some((f) => geom.contains(f.ring, [b.center.x, b.center.z]))) off.push(b.code);
+    }
+    assert.deepStrictEqual(off, []);
+    const g = data.buildings.find((b) => b.code === "G");
+    const e = data.buildings.find((b) => b.code === "E");
+    assert.ok(!e.footprints.some((f) => geom.contains(f.ring, [g.center.x, g.center.z])), "the Center for Health and Technology's centre is in the Education Building");
+  });
+
   test(`${file}: no surrounding building stands in a campus building`, () => {
     const hits = [];
     for (const b of data.buildings) for (const f of b.footprints) {
