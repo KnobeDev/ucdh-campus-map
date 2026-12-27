@@ -61,9 +61,9 @@ main { position: fixed; inset: 0; }
 #hud h1 { font-size: 1.1rem; margin: 0.35rem 0 0.6rem; letter-spacing: 0.01em; }
 #hud h1 span { color: var(--accent); font-weight: 800; }
 
-.hud-link, .hud-attrib a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.hud-link, .map-credit a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 .hud-link { display: inline-block; font-size: 0.9rem; font-weight: 600; }
-.hud-link:focus-visible, .hud-attrib a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+.hud-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 
 .hud-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .hud-buttons button {
@@ -78,7 +78,6 @@ main { position: fixed; inset: 0; }
 .hud-buttons button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
 .hud-hint { margin: 0.7rem 0 0; font-size: 0.82rem; color: var(--muted); line-height: 1.4; }
-.hud-attrib { margin: 0.5rem 0 0; font-size: 0.72rem; color: var(--muted); }
 /* What this build is (index.html, at the door and in the menu). Never hidden:
    tools/test/site-3d.test.js fails on a rule here that would hide it. */
 .build-notice { margin: 0 0 0.6rem; font-size: 0.85rem; font-weight: 700; color: var(--text); }
@@ -152,8 +151,17 @@ main { position: fixed; inset: 0; }
 /* vmin keeps it from swallowing the screen at 400% zoom (SC 1.4.10). */
 :root { --mm-size: clamp(170px, 34vmin, 260px); } /* 170px: the control bar fits on one row */
 #minimap { position: fixed; z-index: 30; }
+#minimap { display: flex; flex-direction: column; align-items: flex-start; }
 #minimap.corner-bottom-left { left: 12px; bottom: 12px; }
-#minimap.corner-top-right { right: 12px; top: 12px; }
+#minimap.corner-top-right { right: 12px; top: 12px; align-items: flex-end; }
+/* The map credit (OpenStreetMap), under the inset map or its Show map button: always on screen
+   with the scene. On its own small plate, because the scene is behind it: --text on --panel is
+   7:1 or better in both themes whatever is behind. The link's ring stays on the plate (3px ring
+   + 1px offset inside 0.3rem of padding), where the panel's gold holds 3:1. */
+.map-credit { box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); margin: 4px 0 0; padding: 0.3rem 0.5rem;
+  font-size: 0.72rem; line-height: 1.3; color: var(--text); background: var(--panel);
+  border: 1px solid var(--panel-border); border-radius: 0.5rem; }
+.map-credit a:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; border-radius: 3px; }
 /* max-height: opened by choice on a window shorter than itself, it scrolls inside itself and
    never runs off the top of the screen (SC 1.4.10); 4.5rem is its padding, the credit under it
    and the 12px kept from each edge. */
@@ -170,6 +178,8 @@ main { position: fixed; inset: 0; }
   color: var(--text); background: var(--panel);
   border: 2px solid var(--accent); border-radius: 0.5rem; cursor: pointer;
 }
+/* At the map's smallest (170px) "Move" was 3px wider than the room inside its button: less side padding. */
+.mm-bar button { padding-left: 0.1rem; padding-right: 0.1rem; }
 .mm-bar button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .mm-bar button:focus-visible, #minimap-show:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 /* Show map stands alone on the scene (the map's panel is hidden), where the panel's gold ring is
