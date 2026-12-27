@@ -3,6 +3,7 @@
    Contrast: text on panel ≥ 7:1 in both themes; focus ring 3:1 against both. */
 :root {
   --panel: rgba(255, 255, 255, 0.92);
+  --panel-solid: #ffffff; /* the panel with nothing showing through: the door's card, and the halo inside a ring drawn on the scene */
   --panel-border: #c9d3dd;
   --text: #16232f;
   --muted: #3f5262;
@@ -14,6 +15,7 @@
 }
 :root[data-theme="dark"] {
   --panel: rgba(16, 22, 32, 0.92);
+  --panel-solid: #101620;
   --panel-border: #33404f;
   --text: #edf1f5;
   --muted: #b6c2cf;
@@ -166,6 +168,10 @@ main { position: fixed; inset: 0; }
 }
 .mm-bar button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .mm-bar button:focus-visible, #minimap-show:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Show map stands alone on the scene (the map's panel is hidden), where the panel's gold ring is
+   1.7:1 over a street: the scene's ring colour instead, and a solid halo filling the 2px gap, so
+   the ring's inner edge is always against a known colour (SC 1.4.11, 2.4.7). */
+#minimap-show:focus-visible { outline-color: var(--focus-canvas); box-shadow: 0 0 0 2px var(--panel-solid), 0 4px 14px rgba(0, 0, 0, 0.3); }
 #minimap-canvas { display: block; width: var(--mm-size); height: var(--mm-size); border-radius: 0.5rem; cursor: crosshair; }
 .mm-scale { margin: 0; font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
 #minimap-show { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0.3rem 0.8rem; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
@@ -210,7 +216,8 @@ main { position: fixed; inset: 0; }
 #lobby { max-width: min(34rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow-y: auto; box-sizing: border-box;
   padding: 0; border: 0; border-radius: 14px; background: transparent; }
 #lobby::backdrop { background: rgba(4, 10, 24, 0.72); }
-.lobby-card { background: var(--panel); color: var(--text); border-radius: 14px; border-left: 6px solid var(--accent);
+/* Opaque: the full-screen loading line is right behind the card and showed through it. */
+.lobby-card { background: var(--panel-solid); color: var(--text); border-radius: 14px; border-left: 6px solid var(--accent);
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55); padding: 1.25rem 1.4rem 1.1rem; }
 .lobby-card h2 { margin: 0 0 0.2rem; font-size: 1.25rem; }
 .lobby-card h2 span { color: var(--accent); font-weight: 800; }

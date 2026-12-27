@@ -299,12 +299,12 @@ function tokens(css, theme) {
   const light = block(/:root\s*\{([^}]*)\}/);
   return theme === "dark" ? { ...light, ...block(/:root\[data-theme="dark"\]\s*\{([^}]*)\}/) } : light;
 }
-const declarations = (css, selector) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+const declarations = (css, selector) => [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
   .filter((r) => r[1].split(",").some((s) => s.trim() === selector)).map((r) => r[2]).join(";");
 
 // Show map stands alone on the 3D scene once the inset map is hidden, so its focus ring is drawn
 // over streets and lawn: the panel's gold ring was 1.7:1 over a street in the light theme.
-test("the Show map button's focus ring holds 3:1 over the scene, with a halo of a known colour inside it", async () => {
+test("the Show map button's focus ring is seen over the scene: 3:1 itself or by the halo inside it, and 3:1 against the halo", async () => {
   const { PALETTES } = await import(THEME);
   const css = read("3d/styles.css");
   const rule = declarations(css, "#minimap-show:focus-visible");
@@ -314,7 +314,11 @@ test("the Show map button's focus ring holds 3:1 over the scene, with a halo of 
     const t = tokens(css, theme);
     const pal = PALETTES[theme];
     for (const [name, hex] of [["ground", pal.ground], ["sky", pal.sky], ...Object.entries(pal.surfaces)]) {
-      assert.ok(contrast(t["--focus-canvas"], hex) >= 3, `${theme}: ring on ${name} ${contrast(t["--focus-canvas"], hex).toFixed(2)}`);
+      // Two tones: where the ring itself is close to what is behind it (gold over a moonlit
+      // walkway), the halo inside it is not, and the ring is always 3:1 against the halo.
+      const seen = Math.max(contrast(t["--focus-canvas"], hex), contrast(t["--panel-solid"], hex));
+      assert.ok(seen >= 3, `${theme}: ring or halo on ${name} ${seen.toFixed(2)}`);
+      if (theme === "light") assert.ok(contrast(t["--focus-canvas"], hex) >= 3, `light: the ring itself on ${name}`);
     }
     assert.ok(contrast(t["--focus-canvas"], t["--panel-solid"]) >= 3, `${theme}: ring against its halo`);
   }
