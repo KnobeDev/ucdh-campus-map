@@ -338,3 +338,18 @@ test("the door's card is opaque, and its text and controls keep their contrast o
     assert.ok(contrast(t["--focus"], t["--panel-solid"]) >= 3, `${theme}: focus ring`);
   }
 });
+
+// The dark ground and the dark street were the same near-black (1.00:1), so the streets the
+// directions name ("Follow X Street") could not be seen in the scene or on the inset map.
+test("in the dark theme a street, a service road and a car park stand out from the ground as much as in the light theme", async () => {
+  const { PALETTES } = await import(THEME);
+  const { light, dark } = PALETTES;
+  for (const kind of ["street", "service", "parking"]) {
+    const day = contrast(light.surfaces[kind], light.ground);
+    const night = contrast(dark.surfaces[kind], dark.ground);
+    assert.ok(night >= day, `${kind}: ${night.toFixed(2)} at night, ${day.toFixed(2)} by day`);
+    // still the quiet part of the picture: a walkway stays the brightest thing on the ground
+    assert.ok(lum(dark.surfaces[kind]) < lum(dark.surfaces.steps), `${kind} is darker than the steps`);
+  }
+  assert.ok(contrast(dark.surfaces.street, dark.surfaces.foot) >= 2, "a street and a footpath are still told apart");
+});
