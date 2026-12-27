@@ -154,12 +154,25 @@ main { position: fixed; inset: 0; }
 .view-controls { flex: 1 0 100%; display: grid; grid-template-rows: auto auto; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.4rem; }
 .hud-buttons .view-controls button { justify-content: center; min-width: 0; padding: 0.3rem 0.4rem; border-radius: 0.6rem;
   background: var(--panel); color: var(--text); font-size: 0.85rem; line-height: 1.15; text-align: center; }
-/* A short window (a phone held sideways): three rows under Menu would reach down to the inset
-   map, so with the menu collapsed they run in one row beside Menu, and the collapsed menu may be
-   as wide as the screen for that. Where even that is too narrow, they wrap. */
+/* A short window (a phone held sideways, or 400% zoom): three rows under Menu would reach down
+   to the inset map, so with the menu collapsed they run in one row beside Menu, and the collapsed
+   menu may be as wide as the screen for that. Where the row is tight a button's two words go one
+   above the other, never out of the button. */
 @media (max-height: 480px) {
-  #hud.collapsed { max-width: calc(100vw - 1.5rem); }
-  #hud.collapsed .view-controls { flex: 0 1 auto; display: flex; flex-wrap: wrap; }
+  /* collapsed, the menu is its top row and nothing else: as tall as that row, never cut off */
+  #hud.collapsed { max-width: calc(100vw - 1.5rem); max-height: none; }
+  #hud.collapsed .view-controls { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: nowrap; }
+  #hud.collapsed .view-controls button { min-width: min-content; }
+  /* open, the menu keeps its width: the three pairs sit beside Menu, so the top row (all the
+     menu may shrink to) stays above the inset map */
+  #hud:not(.collapsed) .view-controls { flex: 1 1 0; min-width: 0; }
+}
+/* Too narrow for that row (under 500 px on a short window), and any 320 px window (a small phone,
+   400% zoom): the three pairs as a block beside Menu, sharing what is left of the row. Two rows
+   instead of three, so the heading strip keeps its row under the menu and a caption has room. */
+@media (max-width: 340px), (max-height: 480px) and (max-width: 500px) {
+  #hud.collapsed .view-controls { display: grid; flex: 1 1 0; min-width: 0; }
+  #hud.collapsed .view-controls button { min-width: 0; }
 }
 
 /* --- inset 2D map ----------------------------------------------------------- */
@@ -341,8 +354,16 @@ body.sess-member #wf-go, body.sess-member #info-guide { display: none; }
 #captions.is-fading { opacity: 0; }
 /* Narrower windows: nearly full width, lifted above the map when it sits lower left. */
 @media (max-width: 999px) {
-  #captions { max-width: calc(100vw - 24px); bottom: calc(12px + max(var(--mm-reserve, 0px), var(--joy-reserve, 0px))); }
+  #captions { max-width: calc(100vw - 24px); bottom: calc(12px + max(var(--mm-reserve, 0px), var(--joy-reserve, 0px)));
+    /* never up over the collapsed menu (--hud-clear, captions.js: its bottom and a gap, when the
+       caption would reach it): a line too long for the room left scrolls, with two lines showing at least */
+    max-height: max(3.6rem, calc(100vh - 12px - max(var(--mm-reserve, 0px), var(--joy-reserve, 0px)) - var(--hud-clear, 12px)));
+    max-height: max(3.6rem, calc(100dvh - 12px - max(var(--mm-reserve, 0px), var(--joy-reserve, 0px)) - var(--hud-clear, 12px)));
+    overflow-y: auto; }
 }
+/* Only a caption that has to be scrolled takes the pointer (captions.js sets the class); any
+   other never blocks a click or a drag, on the scene or on a button. */
+#captions.is-scrolling { pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) {
   #captions { transition: none; }
 }
@@ -353,10 +374,10 @@ body.sess-member #wf-go, body.sess-member #info-guide { display: none; }
   #captions {
     left: calc(12px + max(var(--mm-reserve-w, 0px), var(--joy-reserve-w, 0px))); right: 12px; bottom: 12px;
     transform: none; width: auto; max-width: none;
-    max-height: calc(100vh - 24px);
+    max-height: max(3.2rem, calc(100vh - 12px - var(--hud-clear, 12px)));
+    max-height: max(3.2rem, calc(100dvh - 12px - var(--hud-clear, 12px)));
     overflow-y: auto;
     font-size: 1rem;
-    pointer-events: auto; /* so an overflowing caption can actually be scrolled */
   }
 }
 

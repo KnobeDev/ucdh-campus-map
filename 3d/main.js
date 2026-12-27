@@ -510,7 +510,7 @@ async function boot() {
   const player = createPlayer(world, index, hospital, { x: door.x, z: door.z + 28, yaw: 0 }, construction.zoneAt);
   setTheme(world, initialTheme(themeStore));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!themeChosen) setTheme(world, deviceTheme()); });
-  captions = createCaptions($("captions"), $("captions-btn"));
+  captions = createCaptions($("captions"), $("captions-btn"), { panel: () => $("hud") });
   speech = createSpeech({
     onStart: (text) => captions.show(text), onEnd: () => captions.end(),
     // The voice is on but this device has no voice to say the line with: captioned as with the voice off.
