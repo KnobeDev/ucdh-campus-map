@@ -85,4 +85,52 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
     }
     await page.close();
   });
+
+  await t.test("map: the wheel zooms it once, keeps the page still, and logs nothing", async () => {
+    // a short window, where the page itself scrolls (styles.css): the wheel over the map must not move it
+    const { page, problems } = await open({ width: 900, height: 420 });
+    const start = await viewBox(page);
+    const box = await page.locator(".map-wrap svg").first().boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -120);
+    await page.waitForFunction((w) => Number(document.querySelector(".map-wrap svg").getAttribute("viewBox").split(" ")[2]) < w, start[2]);
+    const vb = await viewBox(page);
+    assert.ok(Math.abs(vb[2] - start[2] / 1.15) < 0.01, `one step in: ${start[2]} -> ${vb[2]}`);
+    assert.strictEqual(await page.evaluate(() => window.scrollY), 0, "the page did not scroll");
+    const cancelled = await page.evaluate(() => {
+      const svg = document.querySelector(".map-wrap svg");
+      const r = svg.getBoundingClientRect();
+      const ev = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 120, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+      svg.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+    assert.strictEqual(cancelled, true, "the map takes the wheel for itself");
+    await page.waitForFunction((w) => Math.abs(Number(document.querySelector(".map-wrap svg").getAttribute("viewBox").split(" ")[2]) - w) < 0.01, start[2]);
+    assert.deepStrictEqual(problems.filter((p) => /passive|preventDefault/i.test(p)), []);
+    await page.close();
+  });
+
+  await t.test("map: it cannot be moved out of view, by the buttons or by a drag", async () => {
+    const { page } = await open();
+    const [, , W, H] = await viewBox(page);
+    const centre = async () => { const v = await viewBox(page); return [v[0] + v[2] / 2, v[1] + v[3] / 2]; };
+    const inView = ([x, y]) => x >= -0.01 && x <= W + 0.01 && y >= -0.01 && y <= H + 0.01;
+    for (const [name, n] of [["Move map left", 30], ["Move map up", 30], ["Move map right", 60], ["Move map down", 60]]) {
+      const button = page.getByRole("button", { name });
+      for (let i = 0; i < n; i++) await button.click();
+      const at = await centre();
+      assert.ok(inView(at), `${n} presses of ${name}: the middle of the view is at ${at.map(Math.round)}, the map is ${W} by ${H}`);
+    }
+    await page.getByRole("button", { name: "Reset view" }).click();
+    const box = await page.locator(".map-wrap svg").first().boundingBox();
+    await page.evaluate(([x, y]) => {
+      const svg = document.querySelector(".map-wrap svg");
+      const fire = (type, cx, cy) => svg.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 3, pointerType: "touch", isPrimary: true, button: 0, clientX: cx, clientY: cy }));
+      fire("pointerdown", x, y); fire("pointermove", x + 4000, y + 4000); fire("pointerup", x + 4000, y + 4000);
+    }, [box.x + box.width / 2, box.y + box.height / 2]);
+    const dragged = await centre();
+    assert.ok(inView(dragged), `a long drag: the middle of the view is at ${dragged.map(Math.round)}`);
+    assert.ok(dragged[0] < 1 && dragged[1] < 1, "it stops at the map's corner");
+    await page.close();
+  });
 });
