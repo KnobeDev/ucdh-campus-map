@@ -46,7 +46,15 @@ export const PALETTES = {
       street: 0x4a4d55, parking: 0x363940, green: 0x2f4526, pitch: 0x27401f,
       context: 0x232c1e,
     },
-    surfaceEmissive: { foot: [0x2a2620, 0.35], cycle: [0x14263a, 0.45] },
+    // The scene multiplies a surface's colour by the night's dim lights, which left a street
+    // 1.1:1 on the ground as drawn whatever its colour above. Each surface's own faint light
+    // lifts what is drawn: a street about 1.8:1 on the ground, as by day, a service road 1.5 and
+    // a car park 1.4; and the walkways are lifted with them (a footpath about 2.6:1), so they are
+    // still the brightest thing on the ground. site-3d.browser.test.js reads the pixels.
+    surfaceEmissive: {
+      foot: [0x46443f, 1], steps: [0x3b3a36, 1], cycle: [0x24405f, 1],
+      street: [0x32353c, 1], service: [0x282a30, 1], parking: [0x212328, 1],
+    },
     cats: {
       hospital: 0x3a4658, clinic: 0x354a55, research: 0x463c4e, education: 0x4e4232,
       admin: 0x4a463b, amenity: 0x37443d, external: 0x3c3c3c, parking: 0x33353d,

@@ -341,7 +341,9 @@ test("the door's card is opaque, and its text and controls keep their contrast o
 
 // The dark ground and the dark street were the same near-black (1.00:1), so the streets the
 // directions name ("Follow X Street") could not be seen in the scene or on the inset map.
-test("in the dark theme a street, a service road and a car park stand out from the ground as much as in the light theme", async () => {
+// This is the palette, which the inset map draws as it is. The scene dims it with the night's
+// lights: what is drawn there is read from its pixels in site-3d.browser.test.js.
+test("in the dark theme's palette (the inset map's colours) a street, a service road and a car park stand out from the ground as much as in the light theme", async () => {
   const { PALETTES } = await import(THEME);
   const { light, dark } = PALETTES;
   for (const kind of ["street", "service", "parking"]) {
@@ -352,6 +354,12 @@ test("in the dark theme a street, a service road and a car park stand out from t
     assert.ok(lum(dark.surfaces[kind]) < lum(dark.surfaces.steps), `${kind} is darker than the steps`);
   }
   assert.ok(contrast(dark.surfaces.street, dark.surfaces.foot) >= 2, "a street and a footpath are still told apart");
+  // and each has a light of its own in the scene, which is what lifts it there
+  for (const kind of ["street", "service", "parking", "foot", "steps", "cycle"]) {
+    const [hex, intensity] = dark.surfaceEmissive[kind] || [];
+    assert.ok(hex > 0 && intensity > 0, `${kind} has its own light at night`);
+  }
+  assert.deepStrictEqual(light.surfaceEmissive, {}, "none by day");
 });
 
 // ---- the theme follows the device until the visitor chooses ----
