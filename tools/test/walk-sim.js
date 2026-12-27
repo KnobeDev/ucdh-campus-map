@@ -61,10 +61,10 @@ async function campus() {
  *   ok: within the arrival distance, or at a Medical Center door.  nearest: the least distance
  *   to the goal on the way (m).  blocked: frames stopped by a wall or a fence.
  */
-async function walkTo(start, dest, { seconds = 600, stuckAfter = 90, goalOf = null } = {}) {
+async function walkTo(start, dest, { seconds = 600, stuckAfter = 90 } = {}) {
   const c = await campus();
   const dt = 1 / FPS;
-  const goal = goalOf ? goalOf(c, dest) : dest;
+  const goal = dest;
   const radius = Math.max(c.wc.ARRIVE_OUT, goal.radius || 0);
   let p = { x: start.x, z: start.z };
   let solvedAt = null;
