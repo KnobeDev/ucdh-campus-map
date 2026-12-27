@@ -428,3 +428,26 @@ test("the 3D page's OpenStreetMap credit is outside the collapsible menu and the
     assert.doesNotMatch(read(`3d/${file}`), /map-credit/, `${file} must not touch the credit`);
   }
 });
+
+// The overhead view could be zoomed, turned and tilted only by keys, the wheel and Shift+drag:
+// not by a finger, nor by any pointer alone.
+test("the overhead view has zoom, turn and tilt buttons in the menu's top row, named by their words and pressed on release", () => {
+  const html = read("3d/index.html");
+  const top = /<div class="hud-top hud-buttons">([\s\S]*?)\n  <\/div>/.exec(html)[1];
+  const group = /<div id="view-controls"([^>]*)>([\s\S]*?)<\/div>/.exec(top);
+  assert.ok(group, "in the row that stays when the menu is collapsed, which the joystick and the gauges already step around");
+  assert.match(group[1], /\bhidden\b/, "hidden until the overhead view");
+  assert.match(group[1], /role="group" aria-label="Overhead view"/);
+  const buttons = [...group[2].matchAll(/<button id="([\w-]+)" type="button" data-nudge="(\w+)">([^<]+)<\/button>/g)].map((m) => [m[1], m[2], m[3]]);
+  assert.deepStrictEqual(buttons, [
+    ["over-zoom-in", "in", "Zoom in"], ["over-zoom-out", "out", "Zoom out"],
+    ["over-turn-left", "ccw", "Turn left"], ["over-turn-right", "cw", "Turn right"],
+    ["over-tilt-up", "tiltUp", "Tilt up"], ["over-tilt-down", "tiltDown", "Tilt down"],
+  ], "visible words only: no icon, no aria-label, so the name is what is seen (SC 2.5.3)");
+  assert.strictEqual((group[2].match(/<button/g) || []).length, 6);
+  const main = read("3d/main.js");
+  assert.match(main, /\$\("view-controls"\)\.addEventListener\("click"/, "on click, which is on release (SC 2.5.2)");
+  assert.doesNotMatch(main, /view-controls[^\n]*pointerdown|view-controls[^\n]*touchstart|view-controls[^\n]*mousedown/);
+  assert.match(main, /\$\("view-controls"\)\.hidden = !over/);
+  assert.match(read("3d/overhead.js"), /\n    nudge\(action\) \{/);
+});
