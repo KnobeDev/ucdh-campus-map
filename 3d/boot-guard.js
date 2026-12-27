@@ -31,11 +31,27 @@
     el.textContent = "The 3D campus failed to start: " + msg +
       " — try a hard refresh (Ctrl+Shift+R).";
   }, true);
-  setTimeout(function () {
+  // A map that has not come up in 20 s is reported, but a visitor reading the door is not a
+  // stalled page: while the door (#lobby) is open nothing is written, and the 20 s start again
+  // when it closes, so a scene that never comes up after the door is still reported.
+  var WAIT_MS = 20000;
+  var DOOR_POLL_MS = 1000;
+  function doorOpen() {
+    var door = document.getElementById("lobby");
+    return !!(door && door.open);
+  }
+  function waitForDoor() {
+    setTimeout(function () {
+      if (doorOpen()) waitForDoor();
+      else setTimeout(check, WAIT_MS);
+    }, DOOR_POLL_MS);
+  }
+  function check() {
     var el = loadingEl();
-    if (el && !el.hidden && !window.__ucd3d) {
-      el.textContent = "Still loading after 20s — this usually means a cached broken file. " +
-        "Hard-refresh the page (Ctrl+Shift+R).";
-    }
-  }, 20000);
+    if (!el || el.hidden || window.__ucd3d) return;
+    if (doorOpen()) { waitForDoor(); return; }
+    el.textContent = "Still loading after 20s — this usually means a cached broken file. " +
+      "Hard-refresh the page (Ctrl+Shift+R).";
+  }
+  setTimeout(check, WAIT_MS);
 })();
