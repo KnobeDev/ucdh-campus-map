@@ -40,6 +40,9 @@ const PROBE = 0.5; // metres between probes of a line against buildings and fenc
 const JOIN_WITHIN = 6; // metres off the walkway within which the line joins it at a slant
 const JOIN_AHEAD = 2.5; // ... this many times as far ahead as the walker is to the side
 const JOIN_MAX = 12; // ... and never further ahead than this
+const SWITCH_WITHIN = 2.5; // metres further off than the nearest walkway another may be and still be joined (betterStart)
+const SWITCH_SAVES = 10; // ... if the route from it is shorter by more than this
+const SWITCH_TRIES = 3; // ... of this many at most
 
 // Explicit 2 dp rounding so joining never depends on how upstream happened to
 // round; OSM ways that share a junction node get the same key regardless.
@@ -548,12 +551,43 @@ export function route(graph, from, to, opts = {}) {
   const sFrom = snapToGraph(graph, from.x, from.z, { stepFree, code: from.code });
   const sTo = snapToGraph(graph, to.x, to.z, { stepFree, code: to.code });
   if (!sFrom || !sTo) return { ok: false, reason: "no path network nearby", pts: [], length: 0, legs: [] };
-  const first = routeBetween(graph, from, to, sFrom, sTo, own, opts);
+  const first = routeBetween(graph, from, to, betterStart(graph, from, to, sFrom, sTo, own, opts), sTo, own, opts);
   if (first.ok || (segs[sFrom.seg].main && segs[sTo.seg].main)) return first;
   const mFrom = segs[sFrom.seg].main ? sFrom : snapToGraph(graph, from.x, from.z, { stepFree, code: from.code, main: true, strict: true });
   const mTo = segs[sTo.seg].main ? sTo : snapToGraph(graph, to.x, to.z, { stepFree, code: to.code, main: true, strict: true });
   const second = mFrom && mTo ? routeBetween(graph, from, to, mFrom, mTo, own, opts) : first;
   return second.ok ? second : first;
+}
+
+/**
+ * Where the route joins the network at its start. The nearest walkway, unless another within a
+ * step or two leads there by a route shorter by more than SWITCH_SAVES: a walker following a
+ * line pulled straight passes close by walkways that are not theirs (one that crosses without
+ * joining, one that runs alongside), and the nearest of those can lead the long way round.
+ */
+function betterStart(graph, from, to, sFrom, sTo, own, { stepFree = false, straighten = true } = {}) {
+  if (!straighten) return sFrom;
+  const { segs } = graph;
+  const mine = segs[sFrom.seg];
+  const open = own.from || new Set();
+  const others = nearestOnGraph(graph, from.x, from.z, { stepFree, open, maxRadius: sFrom.dist + SWITCH_WITHIN, every: true })
+    .filter((s) => {
+      const sg = segs[s.seg];
+      if (s.seg === sFrom.seg || sg.a === mine.a || sg.a === mine.b || sg.b === mine.a || sg.b === mine.b) return false; // the same walk
+      return lineIsClear(graph, from.x, from.z, s.x, s.z, open);
+    })
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, SWITCH_TRIES);
+  if (!others.length) return sFrom;
+  const plain = (s) => routeBetween(graph, from, to, s, sTo, own, { stepFree, straighten: false });
+  const base = plain(sFrom);
+  let best = sFrom;
+  let bestLength = base.ok ? base.length : Infinity;
+  for (const s of others) {
+    const r = plain(s);
+    if (r.ok && r.length + SWITCH_SAVES < bestLength) { best = s; bestLength = r.length; }
+  }
+  return best;
 }
 
 /** route(), between two points already joined to the network at sFrom and sTo. */
