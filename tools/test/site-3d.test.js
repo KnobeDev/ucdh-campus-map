@@ -263,3 +263,23 @@ test("both pages' titles say the map is unofficial, and neither calls it a test 
   }
   assert.match(title("3d/index.html"), /\b3D\b/);
 });
+
+// A button whose words change to what it will do next ("Overhead view" / "Walk", "Dark mode" /
+// "Light mode") must not also carry a pressed state: together they read "Walk, pressed" while not
+// walking and "Light mode, pressed" on a dark page (SC 4.1.2). The switches whose words say their
+// state (Voice on, Captions on, Guiding sound on) keep theirs.
+test("the view and theme buttons name what they do next and carry no pressed state", () => {
+  const html = read("3d/index.html");
+  for (const id of ["view-btn", "theme-btn"]) {
+    const tag = new RegExp(`<button id="${id}"[^>]*>`).exec(html)[0];
+    assert.doesNotMatch(tag, /aria-pressed/, tag);
+  }
+  for (const id of ["voice-btn", "captions-btn", "guide-btn"]) {
+    assert.match(new RegExp(`<button id="${id}"[^>]*>`).exec(html)[0], /aria-pressed="(true|false)"/, id);
+  }
+  const main = read("3d/main.js");
+  assert.doesNotMatch(main, /viewBtn\.setAttribute\("aria-pressed"/);
+  assert.doesNotMatch(main, /\bbtn\.setAttribute\("aria-pressed", String\(dark\)\)/);
+  assert.match(main, /over \? "Walk" : "Overhead view"/);
+  assert.match(main, /dark \? "Light mode" : "Dark mode"/);
+});
