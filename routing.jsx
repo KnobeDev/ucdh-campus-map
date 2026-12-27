@@ -327,7 +327,74 @@ function buildGraph() {
     connectToGrid(id, id.startsWith("B_") ? 4 : 6);
   }
 
+  /** Whether the straight line p1-p2 crosses no wall as drawn (the margins round them aside).
+   *  `own`: the codes of buildings whose walls do not count (the one the line starts or ends in). */
+  function segClearOfWalls(p1, p2, own = []) {
+    const sx1 = Math.min(p1.x, p2.x), sx2 = Math.max(p1.x, p2.x);
+    const sy1 = Math.min(p1.y, p2.y), sy2 = Math.max(p1.y, p2.y);
+    for (const o of obstaclePolys) {
+      if (own.includes(o.code)) continue;
+      if (sx2 < o.aabb.x1 || sx1 > o.aabb.x2 || sy2 < o.aabb.y1 || sy1 > o.aabb.y2) continue;
+      if (segCrossesPolygon(p1, p2, o.ring)) return false;
+    }
+    return true;
+  }
+  /** The codes of everything a point stands inside: its own building, a closure round it. */
+  const around = (p) => obstaclePolys.filter(o => pointInPoly(p, o.ring)).map(o => o.code);
+  SIGHT.set(nodes, { clear: segWalkable, clearOfWalls: segClearOfWalls, around });
   return nodes;
+}
+// For each walking grid, its own test of whether a straight line between two points is clear.
+const SIGHT = new WeakMap();
+
+const SIGHT_AHEAD = 60; // how many grid hops ahead a straight line is looked for
+/**
+ * The grid's path pulled tight: from each point, straight to the furthest point ahead that is
+ * in clear sight. The grid only steps along its rows, columns and diagonals, so its path
+ * zigzagged across open ground and the steps said "turn" at every one of those bends.
+ * A pinned point is never passed over.
+ */
+function pullTight(points, clear) {
+  if (points.length < 3) return points;
+  const out = [points[0]];
+  let i = 0;
+  while (i < points.length - 1) {
+    let next = i + 1;
+    const limit = Math.min(points.length - 1, i + SIGHT_AHEAD);
+    for (let k = i + 2; k <= limit; k++) {
+      if (points[k - 1].pinned) break;
+      if (clear(points[i], points[k])) next = k;
+    }
+    out.push(points[next]);
+    i = next;
+  }
+  return out;
+}
+
+const KINK_DEGREES = 120; // a sharper turn than this, there and back, is a kink in the line
+/** The turn at b on the way a-b-c, in degrees: positive to the right on the map (y runs down). */
+function turnAt(a, b, c) {
+  let turn = (Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x)) * 180 / Math.PI;
+  if (turn > 180) turn -= 360;
+  if (turn < -180) turn += 360;
+  return turn;
+}
+/**
+ * A place is tied to the grid at the nearest points in clear sight, which can be behind it:
+ * the line then set off the wrong way and doubled back. Such a point is taken out when the
+ * line can go straight past it without crossing a wall. A pinned point stays.
+ */
+function dropKinks(points, { clearOfWalls, around }) {
+  const out = points.slice();
+  for (let i = 1; i < out.length - 1;) {
+    const sharp = Math.abs(turnAt(out[i - 1], out[i], out[i + 1])) > KINK_DEGREES;
+    // an end of the line is its building's centre: the line to it crosses that building's own
+    // wall, and the edge of a closure the building stands in
+    const own = [out[i - 1], out[i + 1]].filter(p => p.node?.building).flatMap(around);
+    if (sharp && !out[i].pinned && clearOfWalls(out[i - 1], out[i + 1], own)) { out.splice(i, 1); i = Math.max(1, i - 1); }
+    else i++;
+  }
+  return out;
 }
 
 // ---- Path simplification (collapse collinear grid hops) ----
@@ -421,6 +488,8 @@ function walkingGraph() {
   return graphCache.graph;
 }
 
+const TURN_DEGREES = 30; // a bend of less than this is straight on, not a step
+
 function buildRoute(fromId, toId) {
   // Read user-pinned waypoints for this route, if any.
   const pins = (window.routePinStore?.get(fromId, toId)) || [];
@@ -447,33 +516,39 @@ function buildRoute(fromId, toId) {
 
   // Compute legs: from → pin1 → pin2 → … → to
   const sequence = [fromId, ...pinIds, toId];
-  let totalDist = 0;
   let stitched = [];
   for (let i = 0; i < sequence.length - 1; i++) {
     const r = dijkstra(g, sequence[i], sequence[i + 1]);
     if (!r) return null;
-    totalDist += r.dist;
     const pts = r.path.map(id => ({ id, x: g[id].x, y: g[id].y, node: g[id], pinned: g[id].pin === true }));
     if (i === 0) stitched.push(...pts);
     else stitched.push(...pts.slice(1));
   }
 
-  // The length of the walk is the length of the line drawn, measured before it is simplified.
+  // The length of the walk is the length of the line drawn.
   // (Dijkstra's own total is a COST: it holds the threefold penalty on a place tied to the
   // grid across a wall, which made a short walk read several times too long.)
-  totalDist = 0;
-  for (let i = 1; i < stitched.length; i++) totalDist += Math.hypot(stitched[i].x - stitched[i - 1].x, stitched[i].y - stitched[i - 1].y);
-  const points = simplifyPath(stitched);
+  const sight = SIGHT.get(g);
+  const points = simplifyPath(sight ? dropKinks(pullTight(stitched, sight.clear), sight) : stitched);
+  let totalDist = 0;
   const sn = g[fromId], en = g[toId];
   const sName = sn.building?.name || sn.shuttle?.name || "Start";
   const eName = en.building?.name || en.shuttle?.name || "End";
-  const steps = [{ icon: "start", text: `Start at ${sName}` }];
-  for (let i = 1; i < points.length - 1; i++) {
-    const pr = points[i - 1], cu = points[i], nx = points[i + 1];
-    const cross = (cu.x - pr.x) * (nx.y - cu.y) - (cu.y - pr.y) * (nx.x - cu.x);
-    if (Math.abs(cross) < 1) continue;
-    const dist = Math.round(Math.hypot(nx.x - cu.x, nx.y - cu.y));
-    steps.push({ icon: cross > 0 ? "right" : "left", text: `Turn ${cross > 0 ? "right" : "left"}`, dist });
+  // A step is said where the walker turns: a bend of TURN_DEGREES or more. Each step carries
+  // the distance walked after it, up to the next step, so a slight bend only adds to the
+  // distance of the step before it.
+  const steps = [{ icon: "start", text: `Start at ${sName}`, dist: 0 }];
+  for (let i = 1; i < points.length; i++) {
+    const pr = points[i - 1], cu = points[i];
+    const leg = Math.hypot(cu.x - pr.x, cu.y - pr.y);
+    totalDist += leg;
+    steps[steps.length - 1].dist += leg;
+    if (i === points.length - 1) break;
+    const nx = points[i + 1];
+    const turn = turnAt(pr, cu, nx);
+    if (Math.abs(turn) < TURN_DEGREES) continue;
+    // the map's y runs down the screen, so a positive turn is to the walker's right
+    steps.push({ icon: turn > 0 ? "right" : "left", text: `Turn ${turn > 0 ? "right" : "left"}`, dist: 0 });
   }
   // The site build knows the real scale from its data file's frame (site-data.js).
   const ftPerPx = window.MAP_SCALE?.ftPerPx || 2.0;

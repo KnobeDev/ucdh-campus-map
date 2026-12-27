@@ -642,7 +642,7 @@ function Sidebar({
                     <span className="sb-step-text">
                       {s.text}
                       {/* The site build knows the real scale (site-data.js), the same one the total uses. */}
-                      {s.dist && <span className="sb-step-dist"> · {Math.round(s.dist * (window.MAP_SCALE?.ftPerPx || 1.5))} ft</span>}
+                      {s.dist > 0 && <span className="sb-step-dist"> · {Math.round(s.dist * (window.MAP_SCALE?.ftPerPx || 1.5))} ft</span>}
                     </span>
                   </li>
                 ))}
