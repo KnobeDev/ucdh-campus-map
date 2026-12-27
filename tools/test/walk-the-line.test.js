@@ -94,3 +94,16 @@ test("walk the line: a route to a building enters it on its last stretch only", 
   const deep = deepestIn(rc, rings, "EI", r.pts, 0, r.pts.length - 2);
   assert.ok(deep <= rc.STRAIGHT_GRACE + 0.01, `before its last stretch the line cuts ${deep.toFixed(2)} m into the Eye Institute`);
 });
+
+test("walk the line: a walker within a step or two of two walkways is routed along the one that leads on, not the nearer one that leads away", async () => {
+  const { rc, graph, data, spawn } = await campus();
+  const t = buildingTarget(data.buildings.find((x) => x.code === "J"));
+  // On the line to the Imaging Research Center, where another walkway passes nearer than the one followed.
+  const before = rc.route(graph, { x: 118.6, z: -246.6 }, t);
+  const after = rc.route(graph, { x: 120.7, z: -245.9 }, t);
+  assert.ok(before.ok && after.ok);
+  assert.ok(before.length < 80, `${near(before.length)} m`);
+  assert.ok(after.length <= before.length, `two metres further on the route is ${near(after.length)} m, up from ${near(before.length)} m`);
+  const r = await walkTo(spawn, t, { seconds: 900 });
+  assert.ok(r.ok, `${r.why}: stopped at ${near(r.at.x)}, ${near(r.at.z)}, ${near(r.nearest)} m short`);
+});
