@@ -62,18 +62,29 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
     assert.ok(found.every((r) => /^Shuttle stop · Directions from here$/.test(r.sub)), JSON.stringify(found[0]));
     await search(page).fill("SacRT");
     found = await results(page);
-    assert.strictEqual(found.length, 4);
+    assert.strictEqual(found.length, 12, "the first 12 of the 15 SacRT stops by the campus");
     assert.ok(found.every((r) => /^Bus stop · Directions from here$/.test(r.sub)));
+    // the stops are OpenStreetMap's, under its names: the two sides of a street are told apart
+    await search(page).fill("Medcenter");
+    found = await results(page);
+    assert.deepStrictEqual(found.map((r) => r.name).sort(), ["Stockton + X St Medcenter, northbound (SacRT)", "Stockton + X St Medcenter, southbound (SacRT)"]);
+    await search(page).fill("Causeway");
+    found = await results(page);
+    // (the shuttle list has a stop of that name too, 30 m away: it is not one of the bus stops)
+    assert.deepStrictEqual(found.map((r) => `${r.name} | ${r.sub}`).sort(), [
+      "Causeway Connection Bus Stop | Shuttle stop · Directions from here",
+      "Y St & 45th St (Causeway Connection) | Bus stop · Directions from here",
+    ]);
     await page.close();
   });
 
-  await t.test("a place's card: Nearby parking is the three car parks nearest the building, not nearest its corner", async () => {
+  await t.test("a place's card: Nearby parking is the three patient and visitor car parks nearest the building, not nearest its corner", async () => {
     const { page } = await open();
     for (const code of ["T", "VC", "B"]) {
       const want = await page.evaluate((c) => {
         const mid = (b) => { const box = window.buildingBBox(b); return [box.x + box.w / 2, box.y + box.h / 2]; };
         const here = mid(window.BUILDINGS.find((b) => b.code === c));
-        return window.BUILDINGS.filter((b) => b.cat === "parking")
+        return window.BUILDINGS.filter((b) => b.cat === "parking" && !["P1", "P5", "P7"].includes(b.code))
           .map((b) => ({ code: b.code, d: Math.hypot(mid(b)[0] - here[0], mid(b)[1] - here[1]) }))
           .sort((a, b) => a.d - b.d).slice(0, 3).map((b) => b.code);
       }, code);
@@ -81,6 +92,9 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
       await page.waitForSelector(".sb-detail");
       const shown = await page.locator(".sb-detail .sb-deps .sb-link .sb-list-badge").allTextContents();
       assert.deepStrictEqual(shown, want, `card ${code}`);
+      assert.strictEqual(shown.length, 3);
+      // Parking 1 and 7 are staff only, Parking 5 is contractors only: never offered to a visitor
+      assert.deepStrictEqual(shown.filter((c) => ["P1", "P5", "P7"].includes(c)), [], `card ${code}`);
       await page.getByRole("button", { name: "Back" }).click();
     }
     await page.close();

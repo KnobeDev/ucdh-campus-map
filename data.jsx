@@ -418,11 +418,26 @@ window.GRAPH_EDGES = GRAPH_EDGES;
 window.BUILDING_ENTRY = BUILDING_ENTRY;
 window.SHUTTLE_STOPS = SHUTTLE_STOPS;
 
-// SacRT public-transit bus stops near the Sacramento campus (approximate positions)
+// Public bus stops by the campus, from OpenStreetMap (ucdh-data/osm-sac.json): the stops
+// within 100 m of one of the campus's own buildings, each at OpenStreetMap's position and
+// under its name (owner, 2026-12-27: in place of four stops placed by hand). The rows are
+// printed by `node tools/list-bus-stops.js`; tools/test/bus-stops.test.js fails when they drift.
 const BUS_STOPS = [
-  { id: "bus_stk_x",      name: "Stockton Blvd & X St (SacRT)",    x: 215.0, y: 291.5 },
-  { id: "bus_stk_y",      name: "Stockton Blvd & Y St (SacRT)",    x: 215.0, y: 373.4 },
-  { id: "bus_bw_49",      name: "Broadway & 49th St (SacRT)",      x: 693.1, y: 706.2 },
-  { id: "bus_xst_47",     name: "X St & 47th St (SacRT)",          x: 565.4, y: 289.3 },
+  { id: "bus_osm_12067250799", osmId: 12067250799, name: "Stockton + Miller (SacRT)", x: 98.0, y: 92.5 },
+  { id: "bus_osm_12067250800", osmId: 12067250800, name: "Stockton + Colonial, northbound (SacRT)", x: 142.1, y: 125.3 },
+  { id: "bus_osm_12067250801", osmId: 12067250801, name: "Stockton + Colonial, southbound (SacRT)", x: 165.1, y: 180.1 },
+  { id: "bus_osm_12067250802", osmId: 12067250802, name: "Stockton + X St Medcenter, southbound (SacRT)", x: 211.6, y: 243.7 },
+  { id: "bus_osm_12067250803", osmId: 12067250803, name: "Stockton + X St Medcenter, northbound (SacRT)", x: 241.1, y: 261.6 },
+  { id: "bus_osm_12067250804", osmId: 12067250804, name: "Stockton + 2nd Ave, northbound (SacRT)", x: 312.7, y: 410.2 },
+  { id: "bus_osm_12067250805", osmId: 12067250805, name: "Stockton + 2nd Ave, southbound (SacRT)", x: 318.3, y: 475.2 },
+  { id: "bus_osm_12067250806", osmId: 12067250806, name: "Stockton + 3rd Ave, northbound (SacRT)", x: 347.1, y: 530.5 },
+  { id: "bus_osm_12067250807", osmId: 12067250807, name: "Stockton + 3rd Ave, southbound (SacRT)", x: 346.2, y: 573.3 },
+  { id: "bus_osm_12067250808", osmId: 12067250808, name: "Stockton + Broadway, northbound (SacRT)", x: 393.6, y: 699.1 },
+  { id: "bus_osm_12067250810", osmId: 12067250810, name: "Broadway + 49th St, eastbound (SacRT)", x: 565.0, y: 760.2 },
+  { id: "bus_osm_12067250811", osmId: 12067250811, name: "Broadway + 49th St, westbound (SacRT)", x: 576.8, y: 745.7 },
+  { id: "bus_osm_12067250812", osmId: 12067250812, name: "Broadway + 50th St, westbound (SacRT)", x: 733.7, y: 749.0 },
+  { id: "bus_osm_12067250813", osmId: 12067250813, name: "Broadway + 50th St, eastbound (SacRT)", x: 789.6, y: 761.4 },
+  { id: "bus_osm_12123343989", osmId: 12123343989, name: "45th St & Y St (SacRT)", x: 434.6, y: 367.9 },
+  { id: "bus_osm_12123344023", osmId: 12123344023, name: "Y St & 45th St (Causeway Connection)", x: 458.4, y: 372.2 },
 ];
 window.BUS_STOPS = BUS_STOPS;

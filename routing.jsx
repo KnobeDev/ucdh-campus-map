@@ -6,6 +6,7 @@
 
 const PASSABLE_CATS = new Set(["parking", "amenity"]);
 const GRID_SPACING = 18;       // px between grid samples
+const BUS_SNAP_STEP = 3;      // px: how finely the clear ground by a bus stop is looked for
 const GRID_MARGIN  = 6;        // px buffer around buildings (avoid hugging walls)
 const CONTEXT_MARGIN = 2;      // px buffer around a neighbour's building: they stand close together
 const CONNECT_DIAG = true;     // include 8-direction grid neighbors
@@ -234,10 +235,10 @@ function buildGraph() {
   }
 
   // 4) Add building anchors (route TO this point) at the centroid OR nearest walkable
-  function snapToWalkable(x, y) {
+  function snapToWalkable(x, y, step = GRID_SPACING) {
     if (isWalkable(x, y)) return { x, y };
     // Spiral search outward
-    for (let r = GRID_SPACING; r < 200; r += GRID_SPACING) {
+    for (let r = step; r < 200; r += step) {
       for (let a = 0; a < 360; a += 30) {
         const rad = (a * Math.PI) / 180;
         const nx = x + Math.cos(rad) * r, ny = y + Math.sin(rad) * r;
@@ -282,7 +283,10 @@ function buildGraph() {
     nodes[`POI_${p.id}`] = { x: snapped.x, y: snapped.y, neighbors: [], poi: p };
   }
   for (const b of window.BUS_STOPS || []) {
-    const snapped = snapToWalkable(b.x, b.y);
+    // A bus stop stands at the kerb, often within a building's margin: the nearest clear
+    // ground is looked for in small steps, so the walk starts by the stop and not a grid
+    // step (about 100 ft) away, which could be across the street.
+    const snapped = snapToWalkable(b.x, b.y, BUS_SNAP_STEP);
     nodes[`BUS_${b.id}`] = { x: snapped.x, y: snapped.y, neighbors: [], bus: b };
   }
 
@@ -451,7 +455,9 @@ function dijkstra(graph, start, end) {
     visited.add(u);
     // A place is where a walk starts or ends, never a way through: a building's centre is
     // tied to every one of its sides, so walked through it was a tunnel from wall to wall.
-    if (u !== start && graph[u].building) continue;
+    // Nor is a bus stop: with the stops along the streets tied to the grid, other walks
+    // were bent through them.
+    if (u !== start && (graph[u].building || graph[u].bus)) continue;
     for (const { id: v, w } of graph[u].neighbors) {
       if (visited.has(v)) continue;
       const alt = d + w;
@@ -532,8 +538,8 @@ function buildRoute(fromId, toId) {
   const points = simplifyPath(sight ? dropKinks(pullTight(stitched, sight.clear), sight) : stitched);
   let totalDist = 0;
   const sn = g[fromId], en = g[toId];
-  const sName = sn.building?.name || sn.shuttle?.name || "Start";
-  const eName = en.building?.name || en.shuttle?.name || "End";
+  const sName = sn.building?.name || sn.shuttle?.name || sn.bus?.name || sn.poi?.name || "Start";
+  const eName = en.building?.name || en.shuttle?.name || en.bus?.name || en.poi?.name || "End";
   // A step is said where the walker turns: a bend of TURN_DEGREES or more. Each step carries
   // the distance walked after it, up to the next step, so a slight bend only adds to the
   // distance of the step before it.

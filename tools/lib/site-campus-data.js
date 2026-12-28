@@ -45,7 +45,7 @@ const round = (v, dp) => Math.round(v * 10 ** dp) / 10 ** dp;
 /**
  * The 2D map's frame: where an [x east, z south] position in metres goes in the 919x792
  * drawing area. px = (x - x0) / metresPerUnit, py = (z - z0) / metresPerUnit. Fitted so that
- * every campus building, stop, place, entrance, closure and graph node is inside the margin.
+ * every campus building, shuttle stop, place, entrance, closure and graph node is inside the margin.
  */
 function frameFor(buildings, data) {
   let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
@@ -60,7 +60,11 @@ function frameFor(buildings, data) {
     if (b.center) see(b.center.x, b.center.z);
   }
   const points = data.points || {};
-  for (const list of [points.shuttle, points.busStops, points.pois, points.entrances, points.crosswalks]) {
+  // Not the bus stops: they are OpenStreetMap's, on the streets round the campus, and a stop
+  // a few metres beyond the last building would move the whole map (and with it the grid the
+  // walking routes are worked out on). They are drawn where they fall; the margin holds them
+  // (tools/test/site-data.test.js: every place is inside the drawing area, clear of its edge).
+  for (const list of [points.shuttle, points.pois, points.entrances, points.crosswalks]) {
     for (const p of list || []) see(p.x, p.z);
   }
   for (const n of Object.values((data.graph && data.graph.nodes) || {})) see(n.x, n.z);

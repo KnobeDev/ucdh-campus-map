@@ -582,7 +582,8 @@ function Sidebar({
               <>
                 <SectionHeader level={3}>Nearby parking</SectionHeader>
                 <ul className="sb-deps">
-                  {window.BUILDINGS.filter(b => b.cat === "parking")
+                  {/* Car parks a patient or visitor may use: staff and contractor ones are left out (owner, 2026-12-27). */}
+                  {window.BUILDINGS.filter(b => b.cat === "parking" && window.parkingTypeOf(b) === "patient")
                     .map(p => ({ ...p, d: Math.hypot(middleOf(selected).x - middleOf(p).x, middleOf(selected).y - middleOf(p).y) }))
                     .sort((a, bb) => a.d - bb.d)
                     .slice(0, 3)

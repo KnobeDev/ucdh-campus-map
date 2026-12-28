@@ -142,3 +142,34 @@ test("a route is worked out quickly enough to wait for", () => {
   const each = (Date.now() - started) / n;
   assert.ok(each < 100, `${Math.round(each)} ms a route`);
 });
+
+test("bus stops: a walk starts by the stop and under its name, and no other walk is drawn through a stop", () => {
+  assert.strictEqual(win.BUS_STOPS.length, 16);
+  for (const s of win.BUS_STOPS) {
+    const r = win.buildRoute(`BUS_${s.id}`, "B_T");
+    assert.ok(r, `${s.name}: a route to the Medical Center`);
+    const first = Array.from(r.points)[0];
+    const offFt = Math.hypot(first.x - s.x, first.y - s.y) * FT;
+    // at the kerb by a building the stop is inside the building's margin: the start is the nearest clear ground
+    assert.ok(offFt <= 40, `${s.name}: the walk starts ${Math.round(offFt)} ft from the stop`);
+    assert.strictEqual(r.steps[0].text, `Start at ${s.name}`);
+  }
+  for (const [from, to, r] of allRoutes()) {
+    const through = Array.from(r.points).slice(1).filter((p) => p.node && p.node.bus);
+    assert.deepStrictEqual(through.map((p) => p.id), [], `${from} to ${to}`);
+  }
+  // a walk can end at a stop too (Swap from and to puts one in To), under its name
+  for (const s of win.BUS_STOPS) {
+    const back = win.buildRoute("B_T", `BUS_${s.id}`);
+    assert.ok(back, `the Medical Center to ${s.name}`);
+    const steps = Array.from(back.steps);
+    assert.strictEqual(steps[steps.length - 1].text, `Arrive at ${s.name}`);
+    const there = win.buildRoute(`BUS_${s.id}`, "B_T");
+    // (the line is straightened from its start, so the two ways differ a little, as between two buildings)
+    assert.ok(Math.abs(back.totalFt - there.totalFt) <= there.totalFt * 0.05, `${s.name}: ${back.totalFt} ft back, ${there.totalFt} ft there`);
+  }
+  assert.ok(win.buildRoute(`BUS_${win.BUS_STOPS[0].id}`, `BUS_${win.BUS_STOPS[5].id}`), "stop to stop");
+  // and a point of interest is named too, not "Start at Start"
+  const poi = win.POIS.find((p) => p.name);
+  assert.strictEqual(win.buildRoute(`POI_${poi.id}`, "B_T").steps[0].text, `Start at ${poi.name}`);
+});
