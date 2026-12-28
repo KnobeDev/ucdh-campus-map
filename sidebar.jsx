@@ -22,6 +22,7 @@ function Sidebar({
   routeToId, setRouteToId,
   route, setRoute,
   showShuttle, setShowShuttle,
+  showBusStops, setShowBusStops,
   showPois, setShowPois,
   showEvents, setShowEvents,
   showAccessibility, setShowAccessibility,
@@ -44,6 +45,7 @@ function Sidebar({
   const [buildingsOpen, setBuildingsOpen] = useState2(true);
   const [parkingOpen, setParkingOpen] = useState2(false);
   const [shuttleOpen, setShuttleOpen] = useState2(false);
+  const [busOpen, setBusOpen] = useState2(false);
   const [poiOpen, setPoiOpen] = useState2(false);
   const [constructionOpen, setConstructionOpen] = useState2(false);
   const [entrancesOpen, setEntrancesOpen] = useState2(false);
@@ -152,6 +154,7 @@ function Sidebar({
   // moves nothing reads as a broken map. (They come back when the data gains an event or a crosswalk.)
   const hasEvents = (window.POIS || []).some(p => (window.poiTypeOf ? window.poiTypeOf(p).layer : "pois") === "events");
   const hasCrosswalks = (window.CROSSWALKS || []).length > 0;
+  const hasBusStops = (window.BUS_STOPS || []).length > 0;
 
   const selected = selectedId ? window.BUILDINGS.find(b => b.code === selectedId) : null;
   const isParkingSelected = selected && selected.cat === "parking";
@@ -358,6 +361,7 @@ function Sidebar({
               <CollapsibleSection title="Layers" open={layersOpen} setOpen={setLayersOpen}>
                 <div className="sb-toggles">
                   <Toggle label="Shuttle stops" checked={showShuttle} onChange={setShowShuttle} />
+                  {hasBusStops && <Toggle label="Bus stops" checked={showBusStops} onChange={setShowBusStops} />}
                   <Toggle label="Points of interest" checked={showPois} onChange={setShowPois} />
                   {hasEvents && <Toggle label="Events" checked={showEvents} onChange={setShowEvents} />}
                   <Toggle label="Accessible parking and drop-off" checked={showAccessibility} onChange={setShowAccessibility} />
@@ -421,6 +425,27 @@ function Sidebar({
                   ))}
                 </ul>
               </CollapsibleSection>
+
+              {/* The stops the "Bus stops" layer draws, in words. Each is a place to start a walk
+                  from, as it is in the search and the From list. */}
+              {hasBusStops && (
+                <CollapsibleSection title="Bus stops" open={busOpen} setOpen={setBusOpen}>
+                  <ul className="sb-list sb-plain-list">
+                    {window.BUS_STOPS.map(s => (
+                      <li key={s.id}><button type="button" className="sb-list-item sb-bus-item"
+                        onClick={() => { opener.current = null; setRouteFromId(`BUS_${s.id}`); setPanelMode("route"); }}>
+                        <span className="sb-list-badge sb-bus-badge" aria-hidden="true">
+                          <svg viewBox="-8 -8 16 16" width="18" height="18" focusable="false"><window.BusGlyph /></svg>
+                        </span>
+                        <span className="sb-bus-text">
+                          <span className="sb-list-name">{s.name}</span>
+                          <span className="sb-bus-sub">{START_HERE}</span>
+                        </span>
+                      </button></li>
+                    ))}
+                  </ul>
+                </CollapsibleSection>
+              )}
 
               {/* What was only drawn on the map, in words: closures to walk around, and doors. */}
               {(window.CONSTRUCTION_ZONES || []).length > 0 && (

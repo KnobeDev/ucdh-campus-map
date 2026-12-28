@@ -28,8 +28,10 @@ function mapLabelOf(b, all) {
 /**
  * Which labels are drawn, and where, so none is on top of another. Taken in the order given:
  * each goes to the first of its spots that is free, and is left off when none is.
- * @param wanted [{ key, text, spots: [{ x, y, anchor: "start" | "middle" | "end" }] }]: y is the
- *   middle of the line of text
+ * @param wanted [{ key, text, spots: [{ x, y, anchor: "start" | "middle" | "end" }], whole? }]: y is
+ *   the middle of the line of text; `whole` leaves out a name wider than the view (a bus stop's:
+ *   it is long, and in the list), where a building's stays on its place; `keepOff` is boxes this
+ *   name alone may not cover (a bus stop's name keeps off every bus stop's mark)
  * @param size the letter height, in map units
  * @param taken boxes ({ x0, y0, x1, y1 }) already drawn on, which no label may cover
  * @param view the part of the map on screen ({ x0, y0, x1, y1 }), when known: a label that would
@@ -51,6 +53,7 @@ function placeMapLabels(wanted, size, taken = [], view = null) {
         const seen = box.x0 < view.x1 && view.x0 < box.x1 && box.y0 < view.y1 && view.y0 < box.y1;
         const cut = box.x0 < view.x0 || box.x1 > view.x1 || box.y0 < view.y0 || box.y1 > view.y1;
         const fits = box.x1 - box.x0 <= view.x1 - view.x0 && box.y1 - box.y0 <= view.y1 - view.y0;
+        if (seen && cut && !fits && want.whole) continue;   // whole or not at all, and here it could only be cut
         if (seen && cut && fits) {
           if (spot.x < view.x0 || spot.x > view.x1 || spot.y < view.y0 || spot.y > view.y1) continue;
           dx = Math.max(view.x0 - box.x0, 0) + Math.min(view.x1 - box.x1, 0);
@@ -58,7 +61,8 @@ function placeMapLabels(wanted, size, taken = [], view = null) {
           box = { x0: box.x0 + dx, y0: box.y0 + dy, x1: box.x1 + dx, y1: box.y1 + dy };
         }
       }
-      if (placed.some(p => box.x0 < p.box.x1 && p.box.x0 < box.x1 && box.y0 < p.box.y1 && p.box.y0 < box.y1)) continue;
+      const over = (b) => box.x0 < b.x1 && b.x0 < box.x1 && box.y0 < b.y1 && b.y0 < box.y1;
+      if (placed.some(p => over(p.box)) || (want.keepOff || []).some(over)) continue;
       placed.push({ key: want.key, text: want.text, x: spot.x + dx, y: spot.y + dy, anchor: spot.anchor, box });
       break;
     }
@@ -66,9 +70,98 @@ function placeMapLabels(wanted, size, taken = [], view = null) {
   return placed.filter(p => !p.fixed);
 }
 
+/**
+ * A stop's name as the map writes it: without the operator in brackets at its end ("Stockton +
+ * 2nd Ave, northbound (SacRT)" is 45 letters, and 16 of those bury the map), unless that leaves
+ * two stops with one name. The lists and the search give the whole name.
+ */
+function busMapLabelOf(stop, all) {
+  const short = (s) => String(s.name || "").replace(/\s*\([^()]*\)\s*$/, "").trim() || String(s.name || "");
+  const text = short(stop);
+  return (all || []).some(o => o.id !== stop.id && short(o) === text) ? String(stop.name || "") : text;
+}
+window.busMapLabelOf = busMapLabelOf;
+
+/**
+ * Where each bus stop's mark is drawn, so that no two marks lie on each other and none lies on
+ * a thing given as fixed (a shuttle stop's circle). Two stops face each other across a street,
+ * 18 map units apart, and on a phone a mark is 30 or more across: there each of a pair is moved
+ * off the other, along the street or across it, by as little as parts them. A stop with room
+ * is drawn on its own place. (A stop that shares its place with a shuttle stop is drawn a
+ * mark to its side at every zoom: the circle does not move.)
+ * @param stops [{ id, x, y }]
+ * @param side a mark's side with its edge, in map units
+ * @param fixed [{ x, y, half }]: squares the marks keep off (half: half a side)
+ * @returns [{ id, x, y }] in the order given
+ */
+function spreadBusMarks(stops, side, fixed = []) {
+  const at = stops.map(s => ({ id: s.id, x: s.x, y: s.y }));
+  // How far b must move from a for their squares to part: the shorter way, along x or along y
+  // (never more than `need`, and for two stops facing each other only what they lack).
+  const apart = (a, b, need) => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const lackX = need - Math.abs(dx), lackY = need - Math.abs(dy);
+    if (lackX <= 1e-6 || lackY <= 1e-6) return null;
+    return lackX <= lackY ? { x: (dx < 0 ? -lackX : lackX), y: 0 } : { x: 0, y: (dy < 0 ? -lackY : lackY) };
+  };
+  for (let pass = 0; pass < 80; pass++) {
+    let moved = false;
+    for (let i = 0; i < at.length; i++) {
+      for (let j = i + 1; j < at.length; j++) {
+        const d = apart(at[i], at[j], side);
+        if (!d) continue;
+        at[i].x -= d.x / 2; at[i].y -= d.y / 2; at[j].x += d.x / 2; at[j].y += d.y / 2;
+        moved = true;
+      }
+      for (const f of fixed) {
+        const d = apart(f, at[i], side / 2 + f.half);
+        if (!d) continue;
+        at[i].x += d.x; at[i].y += d.y;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return at;
+}
+window.spreadBusMarks = spreadBusMarks;
 window.mapLabelOf = mapLabelOf;
 window.placeMapLabels = placeMapLabels;
 // ---- end of map labels ----
+
+// ---- bus stops ----
+// A bus, drawn (not a letter or an emoji, which each system draws its own way): white on the
+// marker's dark square, about 12 units wide around 0,0. Also the badge in the sidebar's list.
+function BusGlyph() {
+  return (
+    <g fill="#FFFFFF">
+      <rect x="-5.5" y="-5" width="11" height="8.5" rx="1.8" />
+      <rect x="-4" y="-3.6" width="8" height="3" rx="0.6" fill={BUS_INK} />
+      <circle cx="-3" cy="4.2" r="1.5" />
+      <circle cx="3" cy="4.2" r="1.5" />
+    </g>
+  );
+}
+const BUS_INK = "#022851";
+const BUS_MARK = 16;     // the marker's side, in map units (a shuttle stop's circle is 18 across)
+const BUS_MARK_PX = 12;  // and never less than this on screen: a phone shows the campus at a third the size
+// Stops are named once a screen pixel is no more than this many map units: a tablet's or a
+// desktop's first view, a phone's after a zoom or two (16 names would bury the campus on it).
+const BUS_NAMES_FROM = 2;
+
+/** A bus stop on the map: a dark rounded square with a bus on it (a shuttle stop is a yellow circle). */
+function BusStopMarker({ x, y, side = BUS_MARK }) {
+  return (
+    <g className="bus-stop" transform={`translate(${x} ${y}) scale(${side / BUS_MARK})`}>
+      <rect x={-BUS_MARK / 2} y={-BUS_MARK / 2} width={BUS_MARK} height={BUS_MARK} rx="3.5"
+        fill={BUS_INK} stroke="#FFFFFF" strokeWidth="1.5" />
+      <BusGlyph />
+    </g>
+  );
+}
+window.BusGlyph = BusGlyph;
+window.BusStopMarker = BusStopMarker;
+// ---- end of bus stops ----
 
 // The outline of a place the "Filter map" chips matched (measured in tools/test/site-data.test.js).
 const MATCH_INK = window.DrawnBasemap.INK.match;
@@ -76,7 +169,7 @@ const MATCH_INK = window.DrawnBasemap.INK.match;
 function CampusMap({
   selectedId, hoveredId, onHover, onSelect,
   filters, route, routeFromId, routeToId, recomputeRoute,
-  showShuttle, showPois, showLabels, showHotspots, theme, drawn, basemap,
+  showShuttle, showBusStops, showPois, showLabels, showHotspots, theme, drawn, basemap,
   showEntrances, showCrosswalks, showPaths,
   showEvents, showAccessibility, showParkingBikes, showValet, showConstruction,
   editMode, editSubMode, editTargetId, setEditTargetId,
@@ -91,11 +184,23 @@ function CampusMap({
   useEffect(() => {
     const measure = () => {
       const r = svgRef.current?.getBoundingClientRect();
-      if (r && r.width > 0 && r.height > 0) setPane(p => (p.w === r.width && p.h === r.height ? p : { w: r.width, h: r.height }));
+      if (!r || !(r.width > 0 && r.height > 0)) return;
+      // The buttons drawn over the map (zoom, move), in the map's own pixels: a bus stop's name
+      // is not written under them.
+      const over = [...(svgRef.current.parentElement?.querySelectorAll(".map-controls, .map-pan") || [])].map(el => {
+        const b = el.getBoundingClientRect();
+        return [b.left - r.left, b.top - r.top, b.right - r.left, b.bottom - r.top].map(Math.round);
+      }).filter(b => b[2] > b[0] && b[3] > b[1]);
+      const key = `${r.width}x${r.height}:${over.join(";")}`;
+      setPane(p => (p.key === key ? p : { w: r.width, h: r.height, over, key }));
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    // The map also changes size with no window resize to hear (the panes swap places when a
+    // narrow window is made wide, after the resize was handled): watch the map itself too.
+    const watch = typeof ResizeObserver === "function" && svgRef.current ? new ResizeObserver(measure) : null;
+    if (watch) watch.observe(svgRef.current);
+    return () => { window.removeEventListener("resize", measure); if (watch) watch.disconnect(); };
   }, []);
   // Whether the pointer that just came up had dragged the map: read by the click that follows
   // (the drag itself is over by then), so a pan that ends on a building does not open it.
@@ -228,6 +333,37 @@ function CampusMap({
         labelsWanted.push({ key: `b_${b.code}`, text, spots: b.marker ? beside(c.cx, c.cy, 11) : within });
       });
   }
+  // Bus stops. A mark is never under BUS_MARK_PX on screen; where that makes neighbours touch
+  // (a phone, the whole campus in view) they are drawn a little apart (spreadBusMarks).
+  const busSide = Math.max(BUS_MARK, BUS_MARK_PX * unitsPerPx);
+  const shuttleDrawn = showShuttle && !(editMode && editSubMode === "shuttle");
+  const busAt = showBusStops
+    ? spreadBusMarks(window.BUS_STOPS || [], busSide + 2, [
+        ...(shuttleDrawn ? (window.SHUTTLE_STOPS || []) : []),
+        ...(drawPois ? (window.POIS || []).filter(poiShown) : []),
+      ].map(s => ({ x: s.x, y: s.y, half: 10.5 })))
+    : [];
+  const square = (x, y, half) => ({ x0: x - half, y0: y - half, x1: x + half, y1: y + half });
+  const busMarks = busAt.map(s => square(s.x, s.y, busSide / 2 + 1));
+  // Bus stop names come last: no building's or point's name is moved or given up for one (those
+  // are placed as they are with the stops off, so one may run over a mark, as over a shuttle stop). They are written once
+  // the map is large enough on screen (BUS_NAMES_FROM), without the operator, whole or not
+  // at all, and clear of the marks, the dots of places with no outline, the shuttle stops and
+  // the buttons over the map. Every stop is in the "Bus stops" list beside the map.
+  if (showBusStops && pane.w > 0 && unitsPerPx <= BUS_NAMES_FROM) {
+    const x0 = vb.x + vb.w / 2 - pane.w * unitsPerPx / 2, y0 = vb.y + vb.h / 2 - pane.h * unitsPerPx / 2;
+    const keepOff = [
+      ...busMarks,
+      ...window.BUILDINGS.filter(b => b.marker && isFiltered(b.cat)).map(b => { const c = window.buildingCentroid(b); return square(c.cx, c.cy, 9); }),
+      ...(shuttleDrawn ? (window.SHUTTLE_STOPS || []).map(s => square(s.x, s.y, 10.5)) : []),
+      ...(pane.over || []).map(b => ({ x0: x0 + b[0] * unitsPerPx, y0: y0 + b[1] * unitsPerPx, x1: x0 + b[2] * unitsPerPx, y1: y0 + b[3] * unitsPerPx })),
+    ];
+    // The name's box is padded by a fifth of a letter: its near edge must clear the mark's own box.
+    const gap = busSide / 2 + 1 + labelSize * 0.35;
+    for (const [i, s] of (window.BUS_STOPS || []).entries()) {
+      labelsWanted.push({ key: `bus_${s.id}`, text: busMapLabelOf(s, window.BUS_STOPS), whole: true, keepOff, spots: beside(busAt[i].x, busAt[i].y, gap) });
+    }
+  }
   // The word CONSTRUCTION over each closure is drawn already (below): names keep off it.
   const closureWords = showConstruction && !(editMode && editSubMode === "construction")
     ? (window.CONSTRUCTION_ZONES || []).filter(z => z.points && z.points.length >= 3).map(z => {
@@ -249,7 +385,7 @@ function CampusMap({
   // those are. (Not while editing, in the local build: the editor's handles are real controls.)
   const selectedName = selectedId ? window.BUILDINGS.find(b => b.code === selectedId)?.name : null;
   const mapLabel = "Map of the UC Davis Health Sacramento campus. Every place on it is in the Buildings A–Z and Parking lists, "
-    + "where it can be opened with the keyboard; construction and entrances are listed there too."
+    + "where it can be opened with the keyboard; construction, entrances and bus stops are listed there too."
     + (selectedName ? ` ${selectedName} is highlighted.` : "")
     + (route ? " A walking route is drawn on it; its steps are listed under Directions." : "");
 
@@ -441,6 +577,13 @@ function CampusMap({
           </g>
         ))}
 
+        {/* Bus stops: marks only (not controls); each is in the sidebar's "Bus stops" list. */}
+        {showBusStops && (
+          <g pointerEvents="none" className="bus-stops">
+            {busAt.map(s => <BusStopMarker key={s.id} x={s.x} y={s.y} side={busSide} />)}
+          </g>
+        )}
+
         {/* POIs — each type belongs to a layer; show only when its toggle is on.
             Edit-overlay handles rendering+interaction in pois submode, so skip here. */}
         {drawPois && (window.POIS || []).filter(poiShown).map(p => (
@@ -450,7 +593,7 @@ function CampusMap({
         ))}
 
         {/* Names: points of interest and buildings, placed so none covers another (above). */}
-        <g pointerEvents="none">
+        <g pointerEvents="none" className="map-labels">
           {mapLabels.map(l => (
             <text key={l.key} className="map-label" x={l.x} y={l.y} textAnchor={l.anchor} dominantBaseline="middle"
               fontSize={labelSize} fontWeight="700" fill="#022851"

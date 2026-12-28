@@ -94,3 +94,75 @@ test("a name near the edge of the view is moved inside it, and one whose place i
   // with no view given, nothing changes
   assert.strictEqual(Array.from(win.placeMapLabels([mid("left", "Behavioral Health", 20, 100)], 12))[0].x, 20);
 });
+
+test("a bus stop's name on the map drops the operator in brackets, unless two stops would then share a name", () => {
+  const stops = Array.from(win.BUS_STOPS);
+  assert.strictEqual(stops.length, 16);
+  const labels = stops.map((s) => win.busMapLabelOf(s, stops));
+  assert.strictEqual(new Set(labels).size, stops.length, "each stop's own");
+  for (const [i, s] of stops.entries()) {
+    assert.ok(s.name.startsWith(labels[i]) && labels[i].length >= 10, `${s.name} -> ${labels[i]}`);
+    assert.ok(!/\)$/.test(labels[i]), `${labels[i]} keeps no bracket`);
+  }
+  assert.ok(labels.includes("Stockton + X St Medcenter, northbound") && labels.includes("Y St & 45th St"), labels.join(" | "));
+  // two operators at one stop name: the bracket is what tells them apart, so it stays
+  const twins = [{ id: "a", name: "Y St & 45th St (SacRT)" }, { id: "b", name: "Y St & 45th St (Causeway Connection)" }];
+  assert.deepStrictEqual(twins.map((s) => win.busMapLabelOf(s, twins)), ["Y St & 45th St (SacRT)", "Y St & 45th St (Causeway Connection)"]);
+  // nothing but a bracket, or no name: never an empty label from a name
+  assert.strictEqual(win.busMapLabelOf({ id: "c", name: "(SacRT)" }, []), "(SacRT)");
+  assert.strictEqual(win.busMapLabelOf({ id: "d", name: "Broadway (north side) + 50th St" }, []), "Broadway (north side) + 50th St");
+});
+
+test("a name marked whole is left out where it is wider than the view, and keeps off a taken box", () => {
+  const mid = (key, text, x, y, whole) => ({ key, text, whole, spots: [{ x, y, anchor: "middle" }] });
+  const narrow = { x0: 0, y0: 0, x1: 100, y1: 300 };
+  const long = "Stockton + X St Medcenter, northbound";
+  assert.deepStrictEqual(Array.from(win.placeMapLabels([mid("w", long, 30, 100, true)], 12, [], narrow)), []);
+  assert.strictEqual(Array.from(win.placeMapLabels([mid("w", long, 30, 100, false)], 12, [], narrow)).length, 1, "a building's still stays");
+  // with room it is drawn, moved inside the view like any other
+  const roomy = Array.from(win.placeMapLabels([mid("w", long, 30, 100, true)], 12, [], { x0: 0, y0: 0, x1: 600, y1: 300 }));
+  assert.ok(roomy.length === 1 && roomy[0].box.x0 >= 0, JSON.stringify(roomy));
+  // a bus stop's name keeps off the marks it is given; another name is not moved by them
+  const mark = { x0: 190, y0: 91, x1: 208, y1: 109 };
+  const wide = { x0: 0, y0: 0, x1: 600, y1: 300 };
+  assert.deepStrictEqual(Array.from(win.placeMapLabels([{ ...mid("n", "45th St & Y St", 200, 100, true), keepOff: [mark] }], 12, [], wide)), []);
+  assert.strictEqual(Array.from(win.placeMapLabels([{ ...mid("n", "45th St & Y St", 200, 130, true), keepOff: [mark] }, mid("p", "Main Hospital Valet", 200, 100)], 12, [], wide)).length, 2);
+});
+
+test("bus stop marks that would lie on each other, or on a shuttle stop, are drawn apart; one with room stays on its stop", () => {
+  const stops = Array.from(win.BUS_STOPS);
+  const lie = (a, b, need) => Math.abs(a.x - b.x) < need - 1e-6 && Math.abs(a.y - b.y) < need - 1e-6;
+  for (const side of [18, 26, 38, 62]) {   // a desktop's true size, a tablet, a phone, a phone at 400%
+    const at = Array.from(win.spreadBusMarks(stops, side));
+    assert.deepStrictEqual(at.map((s) => s.id), stops.map((s) => s.id));
+    for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) assert.ok(!lie(at[i], at[j], side), `side ${side}: ${stops[i].name} on ${stops[j].name}`);
+    for (const [i, s] of stops.entries()) {
+      const crowded = stops.some((o) => o !== s && lie(o, s, side));
+      const moved = Math.hypot(at[i].x - s.x, at[i].y - s.y);
+      if (!crowded) assert.ok(moved < 1e-9 || side > 30, `side ${side}: ${s.name} has room and moved ${moved.toFixed(1)}`);
+      assert.ok(moved <= side, `side ${side}: ${s.name} moved ${moved.toFixed(1)}`);
+    }
+  }
+  // at true size only the pair at Broadway + 49th St touches; every other mark is on its stop
+  const true18 = Array.from(win.spreadBusMarks(stops, 18));
+  const movedNames = stops.filter((s, i) => Math.hypot(true18[i].x - s.x, true18[i].y - s.y) > 1e-9).map((s) => s.name).sort();
+  assert.deepStrictEqual(movedNames, ["Broadway + 49th St, eastbound (SacRT)", "Broadway + 49th St, westbound (SacRT)"]);
+  // a shuttle stop stays where it is: the bus mark moves off it
+  const shuttle = Array.from(win.SHUTTLE_STOPS).map((s) => ({ x: s.x, y: s.y, half: 10.5 }));
+  const clear = Array.from(win.spreadBusMarks(stops, 18, shuttle));
+  for (const [i, m] of clear.entries()) for (const f of shuttle) assert.ok(!lie(f, m, 9 + 10.5), `${stops[i].name} on a shuttle stop`);
+  // the data is not changed
+  assert.deepStrictEqual(stops.map((s) => [s.x, s.y]), Array.from(win.BUS_STOPS).map((s) => [s.x, s.y]));
+  // two stops on one spot are still parted
+  const same = Array.from(win.spreadBusMarks([{ id: "a", x: 5, y: 5 }, { id: "b", x: 5, y: 5 }], 10));
+  assert.ok(Math.abs(same[0].x - same[1].x) >= 10 - 1e-6, JSON.stringify(same));
+});
+
+test("a mark moves the shorter way off its neighbour", () => {
+  // two stops facing each other 11.8 across and 14.5 along: parted along the street, by what they lack, half each
+  const pair = Array.from(win.spreadBusMarks([{ id: "e", x: 0, y: 0 }, { id: "w", x: 11.8, y: 14.5 }], 18));
+  assert.deepStrictEqual(pair.map((p) => [p.x, +p.y.toFixed(2)]), [[0, -1.75], [11.8, 16.25]]);
+  // a stop on a shuttle stop's place moves just clear of it, not along the hair's breadth between them
+  const [m] = Array.from(win.spreadBusMarks([{ id: "c", x: 103.3, y: 91.7 }], 18, [{ x: 102.3, y: 92.3, half: 10.5 }]));
+  assert.ok(Math.hypot(m.x - 103.3, m.y - 91.7) <= 19.5, JSON.stringify(m));
+});

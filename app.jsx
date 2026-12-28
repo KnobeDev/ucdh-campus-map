@@ -8,6 +8,9 @@ const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   // localStorage so they don't have to re-toggle on every load.
   "showLabels": false,
   "showShuttle": false,
+  // On from the first visit: a bus stop is where many visitors arrive, and the 16 of them sit
+  // on the streets at the campus's edge, clear of the buildings.
+  "showBusStops": true,
   "showPois": false,
   "showEvents": false,
   "showAccessibility": false,
@@ -115,6 +118,7 @@ function App({ basemap }) {
         routeToId={routeToId} setRouteToId={setRouteToId}
         route={route} setRoute={setRoute}
         showShuttle={tweaks.showShuttle} setShowShuttle={(v) => setTweak("showShuttle", v)}
+        showBusStops={tweaks.showBusStops} setShowBusStops={(v) => setTweak("showBusStops", v)}
         showPois={tweaks.showPois} setShowPois={(v) => setTweak("showPois", v)}
         showEvents={tweaks.showEvents} setShowEvents={(v) => setTweak("showEvents", v)}
         showAccessibility={tweaks.showAccessibility} setShowAccessibility={(v) => setTweak("showAccessibility", v)}
@@ -157,6 +161,7 @@ function App({ basemap }) {
           if (routeFromId && routeToId) setRoute(window.buildRoute(routeFromId, routeToId));
         }}
         showShuttle={tweaks.showShuttle} showPois={tweaks.showPois}
+        showBusStops={tweaks.showBusStops}
         showEvents={tweaks.showEvents}
         showAccessibility={tweaks.showAccessibility}
         showParkingBikes={tweaks.showParkingBikes}
@@ -212,6 +217,7 @@ function TweaksPanelInner({ tweaks, setTweak }) {
       <TweakToggle label="Building entrances" value={tweaks.showEntrances} onChange={(v) => setTweak("showEntrances", v)} />
       <TweakToggle label="Crosswalks" value={tweaks.showCrosswalks} onChange={(v) => setTweak("showCrosswalks", v)} />
       <TweakToggle label="Shuttle stops" value={tweaks.showShuttle} onChange={(v) => setTweak("showShuttle", v)} />
+      <TweakToggle label="Bus stops" value={tweaks.showBusStops} onChange={(v) => setTweak("showBusStops", v)} />
       <TweakToggle label="Points of interest" value={tweaks.showPois} onChange={(v) => setTweak("showPois", v)} />
       <TweakSection label="Editor" />
       <TweakToggle label="Edit map" value={tweaks.editMode} onChange={(v) => setTweak("editMode", v)} />

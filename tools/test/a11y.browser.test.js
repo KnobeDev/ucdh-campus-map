@@ -61,7 +61,7 @@ test("the 2D page's accessibility", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODUL
     assert.strictEqual(await page.locator("h1").count(), 1);
     assert.strictEqual((await page.locator("h1").textContent()).replace(/\s+/g, " ").trim(), "UC Davis Health Sacramento Campus Map");
     const h2 = await page.locator("main h2").allTextContents();
-    for (const want of ["Filter map", "Layers", "Buildings A–Z", "Parking", "Shuttle stops"]) {
+    for (const want of ["Filter map", "Layers", "Buildings A–Z", "Parking", "Shuttle stops", "Bus stops"]) {
       assert.ok(h2.some((t2) => t2.includes(want)), `an h2 for ${want}: ${h2}`);
     }
     assert.strictEqual(await page.getByRole("region", { name: "Map" }).count(), 1);
@@ -182,7 +182,7 @@ test("the 2D page's accessibility", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODUL
     assert.match(lists[0], /Directions go around this area/);
     for (const label of doors) assert.ok(lists[1].includes(label), `the entrances list names ${label}`);
     assert.match(lists[1], /Step-free/);
-    assert.match(await page.locator(".map-wrap svg").first().getAttribute("aria-label"), /Buildings A–Z and Parking lists.*construction and entrances are listed there too/);
+    assert.match(await page.locator(".map-wrap svg").first().getAttribute("aria-label"), /Buildings A–Z and Parking lists.*construction, entrances and bus stops are listed there too/);
     await page.close();
   });
 
@@ -208,7 +208,7 @@ test("the 2D page's accessibility", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODUL
     assert.deepStrictEqual(empty, { crosswalks: true, events: true }, "the data has neither today");
     assert.strictEqual(await page.getByRole("checkbox", { name: "Crosswalks" }).count(), 0);
     assert.strictEqual(await page.getByRole("checkbox", { name: "Events" }).count(), 0);
-    assert.strictEqual(await all.count(), 9);
+    assert.strictEqual(await all.count(), 10);
     for (let i = 0; i < await all.count(); i++) {
       await all.nth(i).focus();
       assert.strictEqual(await all.nth(i).evaluate((el) => el === document.activeElement), true, `switch ${i} takes focus`);

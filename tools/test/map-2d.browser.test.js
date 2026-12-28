@@ -200,6 +200,9 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
 
   await t.test("layers: Building names draws names, each its own, none over another, and more of them zoomed in", async () => {
     const { page } = await open();
+    // (bus stops are named from the first visit: their own test is below)
+    await page.getByRole("checkbox", { name: "Bus stops" }).uncheck({ force: true });
+    await page.waitForFunction(() => !document.querySelector(".map-wrap svg g.bus-stop"));
     assert.strictEqual((await mapLabels(page)).length, 0, "none until the switch is on");
     await page.getByRole("checkbox", { name: "Building names" }).check({ force: true });
     await page.waitForSelector(".map-wrap svg text.map-label");
@@ -271,6 +274,155 @@ test("the 2D map in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to
     for (const name of ["Emergency Room Entrance", "Main Hospital Valet", "Main Hospital Bike Locker", "Main Hospital Bike Repair Station", "Main Hospital Assisted Drop / Pickup"]) {
       assert.ok(words.includes(name), `${name} is named on the map: ${words.join(", ")}`);
     }
+    await page.close();
+  });
+
+  /** The bus stop marks drawn on the map: their boxes on screen, in the order of window.BUS_STOPS. */
+  const busMarks = (page) => page.locator(".map-wrap svg g.bus-stop").evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, w: r.width, h: r.height };
+  }));
+  /** Where each bus stop's own point falls on screen, from the data and the map's own transform. */
+  const busPoints = (page) => page.evaluate(() => {
+    const svg = document.querySelector(".map-wrap svg");
+    const m = svg.getScreenCTM();
+    return window.BUS_STOPS.map((s) => { const p = new DOMPoint(s.x, s.y).matrixTransform(m); return { name: s.name, x: p.x, y: p.y }; });
+  });
+
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+    await t.test(`bus stops: all 16 are marked on the map from the first visit, each on its own place (${viewport.width} x ${viewport.height})`, async () => {
+      const { page, problems } = await open(viewport);
+      assert.strictEqual(await page.getByRole("checkbox", { name: "Bus stops" }).isChecked(), true, "on without being asked");
+      const frame = await page.locator(".map-wrap svg").first().boundingBox();
+      const check = async (when) => {
+        const marks = await busMarks(page);
+        const points = await busPoints(page);
+        assert.strictEqual(marks.length, 16, when);
+        assert.strictEqual(points.length, 16, when);
+        for (const [i, mk] of marks.entries()) {
+          const cx = (mk.x0 + mk.x1) / 2, cy = (mk.y0 + mk.y1) / 2;
+          // on its stop; one of a pair that would lie on the other is moved off it, by less than a mark
+          const off = Math.hypot(cx - points[i].x, cy - points[i].y);
+          const crowded = points.some((p, j) => j !== i && Math.abs(p.x - points[i].x) < mk.w + 1 && Math.abs(p.y - points[i].y) < mk.h + 1);
+          assert.ok(off < (crowded ? mk.w : 1), `${when}: ${points[i].name} is drawn ${off.toFixed(1)}px off its place`);
+          // big enough to see and to tell from a dot, at any zoom
+          assert.ok(mk.w >= 11.5 && mk.h >= 11.5 && Math.abs(mk.w - mk.h) < 1, `${when}: ${points[i].name}'s mark is ${mk.w.toFixed(1)} x ${mk.h.toFixed(1)}px`);
+        }
+        // no mark on another: 16 can be counted
+        const stacked = [];
+        for (let i = 0; i < marks.length; i++) for (let j = i + 1; j < marks.length; j++) {
+          if (Math.min(marks[i].x1, marks[j].x1) - Math.max(marks[i].x0, marks[j].x0) > 1 && Math.min(marks[i].y1, marks[j].y1) - Math.max(marks[i].y0, marks[j].y0) > 1) stacked.push(`${points[i].name} / ${points[j].name}`);
+        }
+        assert.deepStrictEqual(stacked, [], when);
+        const labels = await mapLabels(page);
+        assert.deepStrictEqual(overlapping(labels), [], when);
+        // no name under the buttons drawn over the map, nor over the dot of a place with no outline
+        const blocks = await page.locator(".map-controls, .map-pan, .map-wrap svg g.bldg-marker circle[fill='white']").evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, what: el.className.baseVal === undefined ? el.className : "a place's dot" }; }));
+        const hidden = [];
+        for (const l of labels) for (const b of blocks) {
+          if (Math.min(l.x1, b.x1) - Math.max(l.x0, b.x0) > 3 && Math.min(l.y1, b.y1) - Math.max(l.y0, b.y0) > 3) hidden.push(`${l.text} / ${b.what}`);
+        }
+        assert.deepStrictEqual(hidden, [], when);
+        // no name over a mark (its own or another stop's)
+        const covered = [];
+        for (const l of labels) for (const [i, mk] of marks.entries()) {
+          if (Math.min(l.x1, mk.x1) - Math.max(l.x0, mk.x0) > 2 && Math.min(l.y1, mk.y1) - Math.max(l.y0, mk.y0) > 2) covered.push(`${l.text} over ${points[i].name}`);
+        }
+        assert.deepStrictEqual(covered, [], when);
+        // no name cut by the map's frame
+        const cut = labels.filter((l) => l.x1 > frame.x && l.x0 < frame.x + frame.width && l.y1 > frame.y && l.y0 < frame.y + frame.height)
+          .filter((l) => l.x0 < frame.x - 1 || l.x1 > frame.x + frame.width + 1 || l.y0 < frame.y - 1 || l.y1 > frame.y + frame.height + 1).map((l) => l.text);
+        assert.deepStrictEqual(cut, [], when);
+        return { marks, labels };
+      };
+      const far = await check("the whole campus");
+      // every stop is in view with the whole campus on screen
+      for (const mk of far.marks) assert.ok(mk.x0 >= frame.x - 1 && mk.x1 <= frame.x + frame.width + 1 && mk.y0 >= frame.y - 1 && mk.y1 <= frame.y + frame.height + 1, JSON.stringify(mk));
+      // the names written are bus stops' (no building names until their switch is on), without the operator
+      const short = await page.evaluate(() => window.BUS_STOPS.map((s) => window.busMapLabelOf(s, window.BUS_STOPS)));
+      const onScreen = (labels) => labels.filter((l) => l.x1 > frame.x && l.x0 < frame.x + frame.width && l.y1 > frame.y && l.y0 < frame.y + frame.height);
+      // a wide map names its stops at once; a phone's whole-campus view has no room and names none
+      if (viewport.width >= 768) assert.ok(far.labels.length >= 10, `${far.labels.length} stops named`);
+      else assert.strictEqual(far.labels.length, 0, "no names over the whole campus on a phone");
+      for (const l of far.labels) assert.ok(short.includes(l.text), l.text);
+      // Zoomed in, step by step to the closest: the stops in view are still named (they once all
+      // lost their names from the second step on), and every rule above still holds.
+      let before = far;
+      for (let step = 1; step <= 6; step++) {
+        await page.getByRole("button", { name: "Zoom in" }).click();
+        const near = await check(`zoomed in ${step}`);
+        const inView = near.marks.filter((mk) => mk.x0 > frame.x + 40 && mk.x1 < frame.x + frame.width - 40 && mk.y0 > frame.y + 40 && mk.y1 < frame.y + frame.height - 40).length;
+        if (step >= 2 && inView > 0) assert.ok(onScreen(near.labels).length > 0, `zoomed in ${step}: ${inView} stops in view and none is named`);
+        for (const l of near.labels) assert.ok(short.includes(l.text), l.text);
+        assert.ok(near.marks[0].w >= before.marks[0].w - 0.5, "a mark grows with the map, or keeps its least size");
+        before = near;
+      }
+      // closest in, every mark is on its own stop
+      const last = await busMarks(page), pts = await busPoints(page);
+      // (the two at Broadway + 49th St stand 14.5 map units apart, less than a mark: they stay just parted)
+      for (const [i, mk] of last.entries()) assert.ok(Math.hypot((mk.x0 + mk.x1) / 2 - pts[i].x, (mk.y0 + mk.y1) / 2 - pts[i].y) < (/49th St/.test(pts[i].name) ? mk.w / 4 : 1), `${pts[i].name} is on its place zoomed in`);
+      assert.deepStrictEqual(problems, []);
+      await page.close();
+    });
+  }
+
+  await t.test("bus stops: the switch takes the marks and the names off, building names come before a stop's, and the list starts a walk", async () => {
+    const { page, problems } = await open();
+    const sw = page.getByRole("checkbox", { name: "Bus stops" });
+    // a shuttle stop's mark is not a bus stop's: a circle and a square, yellow and dark
+    await page.getByRole("checkbox", { name: "Shuttle stops" }).check({ force: true });
+    assert.ok(await page.locator(".map-wrap svg circle[fill='#FFBF00']").count() > 0);
+    assert.strictEqual(await page.locator(".map-wrap svg g.bus-stop > rect[fill='#022851']").count(), 16);
+    // no bus mark on a shuttle stop's circle (four shuttle stops stand within a mark of a bus stop)
+    const circles = await page.locator(".map-wrap svg circle[fill='#FFBF00']").evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; }));
+    const onShuttle = (await busMarks(page)).filter((mk) => circles.some((c) => Math.min(mk.x1, c.x1) - Math.max(mk.x0, c.x0) > 1.5 && Math.min(mk.y1, c.y1) - Math.max(mk.y0, c.y0) > 1.5));
+    assert.deepStrictEqual(onShuttle, []);
+    // ...and none is moved further for it than it must be (a stop on a shuttle stop's own place: about one mark)
+    const moved = await busMarks(page), stopsAt = await busPoints(page);
+    for (const [i, mk] of moved.entries()) {
+      const off = Math.hypot((mk.x0 + mk.x1) / 2 - stopsAt[i].x, (mk.y0 + mk.y1) / 2 - stopsAt[i].y);
+      assert.ok(off <= mk.w * 1.25, `${stopsAt[i].name} is drawn ${off.toFixed(1)}px from its stop, a mark being ${mk.w.toFixed(1)}px`);
+    }
+    await page.getByRole("checkbox", { name: "Shuttle stops" }).uncheck({ force: true });
+    // the map is a picture: its marks are not controls, and its name says where the stops are listed
+    assert.strictEqual(await page.locator(".map-wrap svg g.bus-stops").getAttribute("pointer-events"), "none");
+    assert.match(await page.locator(".map-wrap svg").first().getAttribute("aria-label"), /bus stops are listed there too/);
+    await sw.focus();
+    await page.keyboard.press("Space");
+    assert.strictEqual(await sw.isChecked(), false);
+    assert.strictEqual(await page.locator(".map-wrap svg g.bus-stop").count(), 0);
+    assert.strictEqual((await mapLabels(page)).length, 0, "their names go with them");
+    await page.keyboard.press("Space");
+    assert.strictEqual(await page.locator(".map-wrap svg g.bus-stop").count(), 16);
+    // With Building names on, every building name drawn without the stops is still drawn with them.
+    await page.keyboard.press("Space");
+    await page.getByRole("checkbox", { name: "Building names" }).check({ force: true });
+    await page.waitForSelector(".map-wrap svg text.map-label");
+    const aloneAt = await mapLabels(page);
+    await sw.check({ force: true });
+    await page.waitForSelector(".map-wrap svg g.bus-stop");
+    const withStops = await mapLabels(page);
+    // Every name drawn without the stops is drawn with them, on the same place: a stop's name is
+    // only ever added (so a building's or a point's name can run over a mark, as over a shuttle stop).
+    const where = (labels) => labels.map((l) => `${l.text} @ ${Math.round(l.x0)},${Math.round(l.y0)}`);
+    assert.deepStrictEqual(where(aloneAt).filter((x) => !where(withStops).includes(x)), []);
+    assert.deepStrictEqual(overlapping(withStops), []);
+    await page.getByRole("checkbox", { name: "Building names" }).uncheck({ force: true });
+
+    // The list beside the map: all 16 by their whole names, in the data's order.
+    await page.locator(".sb-section-toggle", { hasText: "Bus stops" }).click();
+    const names = await page.evaluate(() => window.BUS_STOPS.map((s) => s.name));
+    assert.deepStrictEqual(await page.locator("ul > li > .sb-bus-item .sb-list-name").allTextContents(), names);
+    const item = page.getByRole("button", { name: /^Stockton \+ X St Medcenter, northbound \(SacRT\)/ });
+    assert.match(await item.textContent(), /Directions from here$/);
+    await item.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".sb-route-form");
+    assert.match(await page.getByRole("button", { name: /^From\b/ }).textContent(), /Bus stop · Stockton \+ X St Medcenter, northbound \(SacRT\)/);
+    await page.waitForFunction(() => document.activeElement && document.activeElement.matches("h2.sb-section"));
+    assert.strictEqual(await page.getByRole("tab", { name: "Directions" }).getAttribute("aria-selected"), "true");
+    assert.strictEqual(await page.locator(".map-wrap svg g.bus-stop").count(), 16, "the marks stay under Directions");
+    assert.deepStrictEqual(problems, []);
     await page.close();
   });
 
