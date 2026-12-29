@@ -1,6 +1,6 @@
 // Inset 2D map: a north-up top view of the campus in a corner of the screen,
 // lower left by default, movable to the top right, and hideable. It follows
-// the walker (or the overhead camera's focus in overhead view) and shows which
+// the walker (or the overhead camera, with the spot it looks at, in overhead view) and shows which
 // way you face, the Medical Center floor you are on, active construction and
 // the guided route.
 //
@@ -29,13 +29,13 @@ const MARKS = {
     you: "#002855", youEdge: "#ffffff", route: "#ffbf00", routeEdge: "#16232f",
     place: "#5b2a86", placeEdge: "#ffffff", // a building shown as a signpost: its own ink and shape, never mistaken for "you"
     floor: "#002855", floorFill: "rgba(0, 40, 85, 0.18)", fence: "#8a3600", fenceEdge: "rgba(255, 255, 255, 0.9)",
-    view: "#16232f", outline: "rgba(22, 35, 47, 0.45)", northBg: "rgba(255, 255, 255, 0.9)", north: "#16232f",
+    view: "#16232f", viewEdge: "#ffffff", outline: "rgba(22, 35, 47, 0.45)", northBg: "rgba(255, 255, 255, 0.9)", north: "#16232f",
   },
   dark: {
     you: "#9cc4ff", youEdge: "#0c1220", route: "#ffbf00", routeEdge: "#000000",
     place: "#e9b3ff", placeEdge: "#0c1220",
     floor: "#ffd75e", floorFill: "rgba(255, 215, 94, 0.2)", fence: "#ff8c1a", fenceEdge: "rgba(12, 18, 32, 0.9)",
-    view: "#edf1f5", outline: "rgba(0, 0, 0, 0.6)", northBg: "rgba(16, 22, 32, 0.9)", north: "#edf1f5",
+    view: "#edf1f5", viewEdge: "#0c1220", outline: "rgba(0, 0, 0, 0.6)", northBg: "rgba(16, 22, 32, 0.9)", north: "#edf1f5",
   },
 };
 // The construction cover is hazard yellow with black hatching in both themes,
@@ -141,18 +141,60 @@ function drawArrow(ctx, x, y, angle, mk) {
   ctx.restore();
 }
 
-/** Crosshair at the overhead camera's focus: what the big view is looking at. */
-function drawViewMark(ctx, x, y, mk) {
-  ctx.save();
-  ctx.strokeStyle = mk.view;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(x, y, 8, 0, Math.PI * 2);
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    ctx.moveTo(x + dx * 4, y + dy * 4);
-    ctx.lineTo(x + dx * 13, y + dy * 13);
+/** The overhead camera: a dot where it is (cx, cy) and its line of sight toward (x, y), the
+ *  spot on the ground the big view is looking at: a crosshair there, or an arrowhead at the
+ *  map's edge when the spot is beyond it. A turn swings the line round the dot; the map under
+ *  them holds still. Each is drawn twice, a contrasting edge under its ink (SC 1.4.11).
+ *  w, h: the inset's size in CSS pixels. */
+function drawViewMark(ctx, cx, cy, x, y, w, h, mk) {
+  const EDGE = 14; // an arrowhead stays this far inside the inset,
+  const FOOT = 36; // and above the credit, which lies over the inset's foot,
+  const BADGE = { x: 16, y: 16, r: 24 }; // and clear of the N badge (drawNorth)
+  const dx = x - cx;
+  const dy = y - cy;
+  const len = Math.hypot(dx, dy);
+  // how much of the way to the spot fits on the inset (1: all of it)
+  let fit = Math.min(1,
+    dx ? (dx > 0 ? w - EDGE - cx : cx - EDGE) / Math.abs(dx) : 1,
+    dy ? (dy > 0 ? h - FOOT - cy : cy - EDGE) / Math.abs(dy) : 1);
+  while (fit > 0 && Math.hypot(cx + dx * fit - BADGE.x, cy + dy * fit - BADGE.y) < BADGE.r) fit -= 2 / Math.max(len, 1);
+  fit = Math.max(fit, 0);
+  const beyond = fit < 1;
+  const ex = cx + dx * fit;
+  const ey = cy + dy * fit;
+  const ux = len ? dx / len : 0;
+  const uy = len ? dy / len : -1;
+  const lines = new Path2D();
+  const solid = new Path2D();
+  solid.arc(cx, cy, 3.5, 0, Math.PI * 2);
+  const stop = beyond ? 6 : 8; // short of the arrowhead's base, or of the crosshair's ring
+  if (len * fit > stop) { lines.moveTo(cx, cy); lines.lineTo(ex - ux * stop, ey - uy * stop); }
+  if (beyond) {
+    solid.moveTo(ex + ux * 5, ey + uy * 5);
+    solid.lineTo(ex - ux * 6 - uy * 6, ey - uy * 6 + ux * 6);
+    solid.lineTo(ex - ux * 6 + uy * 6, ey - uy * 6 - ux * 6);
+    solid.closePath();
+  } else {
+    lines.moveTo(x + 8, y);
+    lines.arc(x, y, 8, 0, Math.PI * 2);
+    for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      lines.moveTo(x + sx * 4, y + sy * 4);
+      lines.lineTo(x + sx * 13, y + sy * 13);
+    }
   }
-  ctx.stroke();
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = mk.viewEdge;
+  ctx.lineWidth = 5;
+  ctx.stroke(lines);
+  ctx.lineWidth = 3;
+  ctx.stroke(solid);
+  ctx.strokeStyle = mk.view;
+  ctx.fillStyle = mk.view;
+  ctx.lineWidth = 2;
+  ctx.stroke(lines);
+  ctx.fill(solid);
   ctx.restore();
 }
 
@@ -198,9 +240,12 @@ export function createMinimap({ data, hospital, construction, player, overhead, 
   let clock = DRAW_EVERY; // draw on the first update
   let view = null; // the last transform, so a click lands where it was drawn
 
-  const center = () => (player.state.mode === "over"
-    ? { x: overhead.focus.x, z: overhead.focus.z }
-    : { x: player.object.position.x, z: player.object.position.z });
+  // Centred on the walker, or in the overhead view on the camera: where "you" are. Never on the
+  // spot the camera looks at, which swings round as it turns.
+  const center = () => {
+    const p = player.state.mode === "over" ? overhead.position : player.object.position;
+    return { x: p.x, z: p.z };
+  };
 
   const wallPaths = new Map();
   function wallPath(id, f) {
@@ -371,7 +416,10 @@ export function createMinimap({ data, hospital, construction, player, overhead, 
 
     // Screen-space marks, in CSS pixels.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (player.state.mode === "over") drawViewMark(ctx, cw / 2, ch / 2, mk);
+    if (player.state.mode === "over") {
+      const [sx, sy] = view.toScreen(overhead.focus.x, overhead.focus.z);
+      drawViewMark(ctx, cw / 2, ch / 2, sx, sy, cw, ch, mk);
+    }
     const [yx, yy] = view.toScreen(player.object.position.x, player.object.position.z);
     drawArrow(ctx, yx, yy, headingAngle(player.object.rotation.y), mk);
     drawNorth(ctx, mk);
@@ -431,6 +479,8 @@ export function createMinimap({ data, hospital, construction, player, overhead, 
     get corner() { return corner; },
     get zoom() { return zoom; },
     get shown() { return shown; },
+    /** The world point the map is centred on: the walker, or overhead the camera. */
+    get centre() { return center(); },
     update(dt) {
       if (!shown || root.hidden || document.hidden) return;
       clock += dt;

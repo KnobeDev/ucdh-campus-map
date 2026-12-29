@@ -249,7 +249,7 @@
       <button id="minimap-hide" type="button">Hide<span class="sr-only"> map</span></button>
     </div>
     <canvas id="minimap-canvas" role="img" aria-describedby="minimap-scale"
-            aria-label="Top-down map, north up, centred on you. The arrow is you and the way you face; the gold line is your route; yellow and black hatching is a construction site; a small diamond is a building shown as a signpost. Click a spot to see it from overhead."></canvas>
+            aria-label="Top-down map, north up, centred on you. The arrow is you and the way you face; the gold line is your route; yellow and black hatching is a construction site; a small diamond is a building shown as a signpost. In the overhead view it is centred on the camera: a dot, with a line toward the spot it looks at, ending in a crosshair on that spot, or in an arrowhead at the map's edge when the spot is beyond it. Click a spot to see it from overhead."></canvas>
   </div>
   <button id="minimap-show" type="button" hidden><span aria-hidden="true">🗺️</span>Show map</button>
   <!-- Whose data the scene and the inset map draw. Here, outside the menu's body (collapsed on a
@@ -271,6 +271,6 @@
 </dialog>
 
 <script src="boot-guard.js?v=8"></script>
-<script type="module" src="main.js?v=60"></script>
+<script type="module" src="main.js?v=61"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@
 //   - walking, the walker's xrRig (player.js), at the feet, so the wearer's own height is the
 //     eye height and the flat view's look pitch never tilts the world;
 //   - overhead, a flying rig of its own, level, high over what the overhead view looked at (the
-//     flat overhead view is an orbit camera, which a headset cannot carry). The left stick flies,
+//     flat overhead view sets the camera's pose itself, which a headset cannot share). The left stick flies,
 //     the right stick turns, climbs and sinks.
 // The controllers and the menu inside the headset are vr-controls.js. The menu's rows are the
 // page's own buttons; while the floor picker (elevator-ui.js, an HTML dialog a headset never
@@ -17,6 +17,7 @@
 import * as THREE from "./lib/three.module.js";
 import { EYE } from "./world.js?v=9";
 import { FLY, flyStep } from "./vr-math.js?v=1";
+import { clampToBox } from "./overhead-core.js?v=5";
 import { createVrControls } from "./vr-controls.js?v=1";
 
 // The page's buttons the menu carries, in order. Hidden ones (Use elevator away from a lift,
@@ -123,7 +124,9 @@ export function wireVr({ world, player, overhead, joystick = null, say, speak, d
   function placeRig() {
     const mode = player.state.mode;
     if (mode !== lastMode && mode === "over") {
-      flyRig.position.set(overhead.focus.x, FLY.start, overhead.focus.z);
+      // the spot the flat view looks at; held on the campus, since a level look sees past its edge
+      const [fx, fz] = clampToBox(overhead.focus.x, overhead.focus.z, world.box, [0, 0]);
+      flyRig.position.set(fx, FLY.start, fz);
       flyRig.rotation.set(0, overhead.yaw, 0);
     }
     lastMode = mode;
@@ -176,7 +179,7 @@ export function wireVr({ world, player, overhead, joystick = null, say, speak, d
     cam.scale.set(1, 1, 1);
     if (innerWidth > 0 && innerHeight > 0) cam.aspect = innerWidth / innerHeight;
     cam.updateProjectionMatrix();
-    // overhead, the flat view's orbit camera takes it back exactly where it was
+    // overhead, the flat view's camera takes it back exactly where it was
     if (player.state.mode === "over") overhead.setEnabled(true);
     lastMode = null;
     wasPicker = !!picker?.open;

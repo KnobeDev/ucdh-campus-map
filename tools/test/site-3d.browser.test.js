@@ -425,6 +425,7 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     };
     const centre = () => page.evaluate(() => window.__ucd3d.overhead.lookAt(0, 0));
     // Grab the ground and pull: dragging it left takes the view east, and so on, to every edge.
+    // What is held on the campus (the 3D world's box) is the spot the camera looks at.
     const reach = {};
     await centre(); await drag([R, MY], [L, MY], 8); reach.east = (await state()).x;
     await centre(); await drag([L, MY], [R, MY], 8); reach.west = (await state()).x;
@@ -435,50 +436,257 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     assert.ok(reach.north < 0.8 * box.minZ, `a drag reaches the north edge: ${JSON.stringify(reach)}`);
     assert.ok(reach.south > 0.8 * box.maxZ, `a drag reaches the south edge: ${JSON.stringify(reach)}`);
     for (const v of Object.values(reach)) assert.ok(Number.isFinite(v), "and the view stays a number");
-    assert.ok(reach.east <= box.maxX && reach.west >= box.minX && reach.north >= box.minZ && reach.south <= box.maxZ,
+    assert.ok(reach.east <= box.maxX + 1e-6 && reach.west >= box.minX - 1e-6 && reach.north >= box.minZ - 1e-6 && reach.south <= box.maxZ + 1e-6,
       `but never leaves the campus: ${JSON.stringify(reach)}`);
     // A drag is not a click: no place opened under the pointer (SC 2.5.2).
     assert.strictEqual(await page.locator("#info").isHidden(), true, "dragging opened nothing");
 
-    // W A S D move the view due north, west, south, east, whichever way the camera faces; the
-    // arrows tilt and turn it; the wheel still zooms; Shift+drag still turns it around its spot.
+    // W A S D move the camera due north, west, south, east, whichever way it faces; the arrows
+    // tilt and turn it where it is; the wheel still zooms; Shift+drag looks around.
+    const same = (p, q, eps = 1e-6) => p.every((v, i) => Math.abs(v - q[i]) < eps);
+    const moved = (from, to) => [to.cam[0] - from.cam[0], to.cam[1] - from.cam[1], to.cam[2] - from.cam[2]];
     await centre();
+    const c0 = await state();
     await page.keyboard.press("ArrowLeft"); // turn first, so "north" can't just mean "away"
     await page.keyboard.press("ArrowLeft");
     const afterTurn = await state();
-    assert.ok(Math.abs(afterTurn.x) < 1e-6 && Math.abs(afterTurn.z) < 1e-6, "an arrow turns the view without moving its spot");
+    assert.ok(same(afterTurn.cam, c0.cam), `an arrow turns the camera where it is: ${c0.cam} -> ${afterTurn.cam}`);
+    assert.ok(Math.hypot(afterTurn.x - c0.x, afterTurn.z - c0.z) > 30, "and the spot it looks at swings round");
     await page.keyboard.press("w");
-    let s1 = await state();
-    assert.ok(s1.z < -5 && Math.abs(s1.x) < 1e-6, `W moves due north (-z), not toward the camera's away: ${JSON.stringify(s1)}`);
-    await centre(); await page.keyboard.press("s"); s1 = await state();
-    assert.ok(s1.z > 5 && Math.abs(s1.x) < 1e-6, `S moves due south: ${JSON.stringify(s1)}`);
-    await centre(); await page.keyboard.press("d"); s1 = await state();
-    assert.ok(s1.x > 5 && Math.abs(s1.z) < 1e-6, `D moves due east: ${JSON.stringify(s1)}`);
-    await centre(); await page.keyboard.press("a"); s1 = await state();
-    assert.ok(s1.x < -5 && Math.abs(s1.z) < 1e-6, `A moves due west: ${JSON.stringify(s1)}`);
+    let d = moved(afterTurn, await state());
+    assert.ok(d[2] < -5 && Math.abs(d[0]) < 1e-6 && Math.abs(d[1]) < 1e-6, `W moves due north (-z), not toward the camera's away: ${d}`);
+    let from = await state(); await page.keyboard.press("s"); d = moved(from, await state());
+    assert.ok(d[2] > 5 && Math.abs(d[0]) < 1e-6, `S moves due south: ${d}`);
+    from = await state(); await page.keyboard.press("d"); d = moved(from, await state());
+    assert.ok(d[0] > 5 && Math.abs(d[2]) < 1e-6, `D moves due east: ${d}`);
+    from = await state(); await page.keyboard.press("a"); d = moved(from, await state());
+    assert.ok(d[0] < -5 && Math.abs(d[2]) < 1e-6, `A moves due west: ${d}`);
     await centre();
     const flat = await state();
+    const tiltOf = () => page.evaluate(() => window.__ucd3d.overhead.pitch);
+    const t0 = await tiltOf();
     await page.keyboard.press("ArrowDown");
     const lower = await state();
-    assert.ok(lower.cam[1] < flat.cam[1] - 1, `the down arrow tilts the view toward the horizon: ${flat.cam[1]} -> ${lower.cam[1]}`);
+    assert.ok(await tiltOf() < t0 - 0.1, "the down arrow tilts the view toward the horizon");
+    assert.ok(same(lower.cam, flat.cam), `where the camera is: ${flat.cam} -> ${lower.cam}`);
+    assert.ok(Math.hypot(lower.x - flat.x, lower.z - flat.z) > 30, "so it looks further off");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
-    assert.ok((await state()).cam[1] > lower.cam[1] + 1, "the up arrow tilts it back up");
+    assert.ok(await tiltOf() > t0 + 0.1, "the up arrow tilts it back, toward straight down");
     await page.keyboard.press("ArrowRight");
     const st2 = await state();
-    assert.ok(Math.abs(st2.x) < 1e-6 && Math.abs(st2.z) < 1e-6, "and no arrow pans any more");
+    assert.ok(same(st2.cam, flat.cam), "and no arrow moves the camera");
     const before = await state();
     await page.mouse.move(MX, MY);
     await page.mouse.wheel(0, 120);
     await page.waitForTimeout(100);
     const zoomed = await state();
     assert.ok(zoomed.cam[1] > before.cam[1] + 1, `the wheel zooms out: ${before.cam[1]} -> ${zoomed.cam[1]}`);
+    assert.ok(Math.abs(zoomed.x - before.x) < 1e-6 && Math.abs(zoomed.z - before.z) < 1e-6, "away from the spot it looks at, which stays");
     await page.keyboard.down("Shift");
     await drag([L, MY], [R, MY], 1);
     await page.keyboard.up("Shift");
     const turned = await state();
-    assert.ok(Math.abs(turned.x - zoomed.x) < 1e-6 && Math.abs(turned.z - zoomed.z) < 1e-6, "Shift+drag keeps the spot");
-    assert.ok(Math.hypot(turned.cam[0] - zoomed.cam[0], turned.cam[2] - zoomed.cam[2]) > 10, "and turns the view around it");
+    assert.ok(same(turned.cam, zoomed.cam), `Shift+drag keeps the camera where it is: ${zoomed.cam} -> ${turned.cam}`);
+    assert.ok(Math.hypot(turned.x - zoomed.x, turned.z - zoomed.z) > 10, "and looks around from there");
+    assert.deepStrictEqual(errors, []);
+    await page.close();
+  });
+
+  // The owner, 2026-12-29: "Fix the overhead movements. The camera should be focused on the
+  // overhead, not on the ground. I seem to go in circles when turning side to side." The view
+  // orbited a spot on the ground, so one turn tap swung the camera about 33 m sideways. Now a turn
+  // or a tilt happens where the camera is, by every control that turns or tilts.
+  await t.test("overhead view: turning and tilting leave the camera where it is, by keys, buttons and Shift+drag", async () => {
+    const { page, errors } = await open({ site: false });
+    await enter(page);
+    await page.locator("#view-btn").click();
+    await page.waitForFunction(() => window.__ucd3d.player.state.mode === "over");
+    const frames = (n = 2) => page.evaluate((k) => new Promise((r) => { const f = () => (k-- > 0 ? requestAnimationFrame(f) : r()); f(); }), n);
+    const state = async () => {
+      await frames();
+      return page.evaluate(() => {
+        const { overhead, world, player } = window.__ucd3d;
+        const c = world.camera.position;
+        const f = new c.constructor();
+        world.camera.getWorldDirection(f);
+        return {
+          cam: [c.x, c.y, c.z], facing: [f.x, f.y, f.z], spot: [overhead.focus.x, overhead.focus.z], yaw: overhead.yaw, pitch: overhead.pitch,
+          dist: overhead.distance, you: [player.object.position.x, player.object.position.z], heading: document.getElementById("heading-value").textContent,
+        };
+      });
+    };
+    const still = (a, b, what) => assert.ok(a.cam.every((v, i) => Math.abs(v - b.cam[i]) < 1e-6), `${what}: the camera stayed where it was: ${a.cam} -> ${b.cam}`);
+    const open0 = await state();
+    // the view opens 260 m from the walker, at 45, facing north: so the camera stands south of them
+    assert.ok(Math.abs(open0.spot[0] - open0.you[0]) < 1e-6 && Math.abs(open0.spot[1] - open0.you[1]) < 1e-6, "the view opens looking at where you stand");
+    assert.ok(Math.abs(open0.dist - 260) < 1e-6 && Math.abs(open0.cam[1] - 260 * Math.SQRT1_2) < 1e-6, JSON.stringify(open0));
+    // the camera looks along its heading and tilt, at the spot
+    const want = [open0.spot[0] - open0.cam[0], -open0.cam[1], open0.spot[1] - open0.cam[2]].map((v) => v / open0.dist);
+    assert.ok(want.every((v, i) => Math.abs(v - open0.facing[i]) < 1e-6), `it faces the spot: ${open0.facing} vs ${want}`);
+
+    await page.locator("#scene").focus();
+    // A full turn, a tap at a time (35 taps of 0.18 rad pass 360 degrees), each way, by each key.
+    for (const key of ["ArrowLeft", "ArrowRight", "q", "e"]) {
+      const a = await state();
+      let seen = 0;
+      for (let i = 0; i < 35; i++) {
+        await page.keyboard.press(key);
+        if (i % 6 === 0) { const s = await state(); still(a, s, `${key}, tap ${i + 1}`); if (s.heading !== a.heading) seen++; }
+      }
+      const b = await state();
+      still(a, b, `a full turn by ${key}`);
+      // a tap is one step of 0.18 rad, and a little more for as long as the key was down
+      assert.ok(Math.abs(b.yaw - a.yaw) > 2 * Math.PI && seen >= 5, `${key} turned it all the way round: ${a.yaw} -> ${b.yaw}`);
+      assert.ok(Math.abs(b.cam[1] - a.cam[1]) < 1e-9, "at the same height");
+    }
+    // A held key turns smoothly, and still on the spot.
+    let a = await state();
+    await page.keyboard.down("ArrowLeft");
+    await frames(20);
+    await page.keyboard.up("ArrowLeft");
+    let b = await state();
+    still(a, b, "the left arrow held");
+    assert.ok(b.yaw > a.yaw + 0.2, `and it turned: ${a.yaw} -> ${b.yaw}`);
+    // Tilting: the arrows and Page Up / Page Down, to both ends of the scale and back.
+    for (const [down, up] of [["ArrowDown", "ArrowUp"], ["PageDown", "PageUp"]]) {
+      a = await state();
+      for (let i = 0; i < 10; i++) await page.keyboard.press(down);
+      const low = await state();
+      still(a, low, `${down} to the horizon`);
+      assert.ok(low.pitch < a.pitch - 0.3 && low.dist > a.dist * 2, `it looks far off: ${JSON.stringify(low)}`);
+      for (let i = 0; i < 20; i++) await page.keyboard.press(up);
+      const high = await state();
+      still(a, high, `${up} to straight down`);
+      assert.ok(high.pitch > 1.5 && Math.hypot(high.spot[0] - high.cam[0], high.spot[1] - high.cam[2]) < 5, `it looks at the ground below it: ${JSON.stringify(high)}`);
+      await page.keyboard.down(down);
+      await frames(12);
+      await page.keyboard.up(down);
+      still(a, await state(), `${down} held`);
+      await page.evaluate(() => window.__ucd3d.overhead.setPitch(Math.PI / 4));
+      still(a, await state(), "set back to 45");
+    }
+    // The Turn and Tilt buttons: a full turn each way, and a tilt each way.
+    for (const id of ["over-turn-left", "over-turn-right"]) {
+      a = await state();
+      for (let i = 0; i < 35; i++) await page.locator(`#${id}`).click();
+      b = await state();
+      still(a, b, `a full turn by #${id}`);
+      assert.ok(Math.abs(Math.abs(b.yaw - a.yaw) - 35 * 0.18) < 1e-6, `#${id} turned it all the way round`);
+    }
+    for (const id of ["over-tilt-down", "over-tilt-up", "over-tilt-up", "over-tilt-down"]) {
+      a = await state();
+      await page.locator(`#${id}`).click();
+      b = await state();
+      still(a, b, `#${id}`);
+      assert.ok(Math.abs(b.pitch - a.pitch) > 0.1, `#${id} tilted it`);
+    }
+    // Shift+drag: all the way round (a 360 degree turn is 1257 px of drag) and up and down.
+    await page.locator("#scene").focus();
+    a = await state();
+    await page.keyboard.down("Shift");
+    for (const [x0, x1] of [[560, 900], [560, 900], [560, 900], [560, 900]]) {
+      await page.mouse.move(x0, 400); await page.mouse.down(); await page.mouse.move(x1, 430, { steps: 8 }); await page.mouse.up();
+    }
+    await page.mouse.move(730, 300); await page.mouse.down(); await page.mouse.move(730, 520, { steps: 8 }); await page.mouse.up();
+    await page.keyboard.up("Shift");
+    b = await state();
+    still(a, b, "Shift+drag, right round and tilted");
+    assert.ok(Math.abs(b.yaw - a.yaw) > 2 * Math.PI && b.pitch !== a.pitch, `it turned all the way and tilted: ${a.yaw} -> ${b.yaw}`);
+
+    // Moving still moves the camera, by the same ground whatever the tilt (the helicopter is no
+    // faster for looking at the horizon): 6% of 260 m a tap at this height.
+    // (one key-down and its key-up with no frame between: exactly one tap's step)
+    const tap = (key) => page.evaluate((k) => {
+      const el = document.getElementById("scene");
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      el.dispatchEvent(new KeyboardEvent("keyup", { key: k, bubbles: true, cancelable: true }));
+    }, key);
+    await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(0, 0, 260); });
+    a = await state();
+    await tap("w");
+    b = await state();
+    assert.ok(Math.abs(b.cam[2] - a.cam[2] + 15.6) < 1e-6 && Math.abs(b.cam[0] - a.cam[0]) < 1e-9 && Math.abs(b.cam[1] - a.cam[1]) < 1e-9, `W: 15.6 m north: ${a.cam} -> ${b.cam}`);
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+    a = await state();
+    await tap("d");
+    b = await state();
+    assert.ok(Math.abs(b.cam[0] - a.cam[0] - 15.6) < 1e-6 && Math.abs(b.cam[2] - a.cam[2]) < 1e-9, `D, tilted toward the horizon: still 15.6 m east: ${a.cam} -> ${b.cam}`);
+    // Zooming moves along the line of sight: the spot looked at stays, the heading and tilt too.
+    await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(0, 0, 260); });
+    a = await state();
+    await tap("+");
+    b = await state();
+    assert.ok(Math.abs(b.dist - 208) < 1e-6 && Math.abs(b.spot[0]) < 1e-6 && Math.abs(b.spot[1]) < 1e-6 && b.yaw === a.yaw && b.pitch === a.pitch, `+ zooms in on the spot: ${JSON.stringify(b)}`);
+    await tap("-");
+    b = await state();
+    assert.ok(b.cam.every((v, i) => Math.abs(v - a.cam[i]) < 1e-6), "and - undoes it");
+    // The zoom's range is the camera's height, so a tilt never uses it up: as far out as it goes,
+    // zooming out does nothing and says so; tilted to the horizon there, zooming in still works,
+    // and one step does not throw the camera across the campus.
+    await page.evaluate(() => window.__ucd3d.overhead.lookAt(0, 0, 2500));
+    a = await state();
+    await tap("-");
+    still(a, await state(), "zooming out at the far end");
+    await page.locator("#over-zoom-out").click();
+    assert.strictEqual(await page.locator("#status").textContent(), "As far out as the view goes.");
+    await page.locator("#scene").focus();
+    for (let i = 0; i < 8; i++) await page.keyboard.press("PageDown");
+    a = await state();
+    assert.ok(a.dist > 2500, `toward the horizon the sight is ${a.dist} m long`);
+    await tap("-");
+    still(a, await state(), "still as far out as it goes");
+    await tap("+");
+    b = await state();
+    assert.ok(Math.abs(b.cam[1] - a.cam[1] * 0.8) < 1e-6, `zooming in comes a step lower: ${a.cam[1]} -> ${b.cam[1]}`);
+    assert.ok(Math.hypot(b.cam[0] - a.cam[0], b.cam[2] - a.cam[2]) < a.cam[1], `without a leap over the ground: ${a.cam} -> ${b.cam}`);
+    // and at a middling height the same tilt leaves the zoom working both ways
+    await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(0, 0, 900); });
+    for (let i = 0; i < 8; i++) await page.keyboard.press("PageDown");
+    a = await state();
+    assert.ok(a.dist > 2500, `sight ${a.dist} m`);
+    await page.locator("#over-zoom-out").click();
+    b = await state();
+    assert.ok(Math.abs(b.cam[1] - a.cam[1] * 1.25) < 1e-6, "Zoom out still climbs, however far the view looks");
+    assert.match(await page.locator("#status").textContent(), /^Zoomed out, \d+ metres away\.$/);
+    // Moving at that tilt is held by a point a little ahead of the camera, not by the far spot:
+    // W still goes north from the middle of the campus.
+    await page.locator("#scene").focus();
+    await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(0, 0, 260); overhead.setPitch(0.15); });
+    a = await state();
+    assert.ok(a.spot[1] < -900, `the spot looked at is off the campus to the north: ${a.spot}`);
+    await tap("w");
+    b = await state();
+    assert.ok(Math.abs(b.cam[2] - a.cam[2] + 15.6) < 1e-6, `and W still moves 15.6 m north: ${a.cam} -> ${b.cam}`);
+
+    // The inset map is centred on the camera in this view, so it holds still through a turn,
+    // and its click still looks at the spot clicked.
+    await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(40, -60, 260); });
+    a = await state();
+    const mm = await page.locator("#minimap-canvas").boundingBox();
+    const inset = () => page.evaluate(() => window.__ucd3d.minimap.centre);
+    await page.waitForFunction(([x, z]) => { const c = window.__ucd3d.minimap.centre; return Math.abs(c.x - x) < 1e-6 && Math.abs(c.z - z) < 1e-6; }, [a.cam[0], a.cam[2]]);
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+    await page.waitForTimeout(400); // the inset map redraws a few times a second
+    const c1 = await inset();
+    assert.ok(Math.abs(c1.x - a.cam[0]) < 1e-6 && Math.abs(c1.z - a.cam[2]) < 1e-6, `the inset map did not slide as the view turned: ${JSON.stringify(c1)}`);
+    await page.mouse.click(mm.x + mm.width / 2 + 20, mm.y + mm.height / 2 - 20);
+    b = await state();
+    const across = await page.evaluate(() => Number(/\d+/.exec(document.getElementById("minimap-scale").textContent)[0]));
+    const perPx = across / Math.min(mm.width, mm.height);
+    assert.ok(Math.abs(b.spot[0] - (a.cam[0] + 20 * perPx)) < 2 && Math.abs(b.spot[1] - (a.cam[2] - 20 * perPx)) < 2, `a click on the inset map looks at that spot: ${JSON.stringify(b.spot)} from ${a.cam}`);
+    assert.ok(b.yaw === (await state()).yaw && Math.abs(b.cam[1] - a.cam[1]) < 1e-6, "from the same height, facing the same way");
+
+    // Walk and back: the view opens again over where you stand, at 45, 260 m off.
+    await page.locator("#scene").focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("v");
+    await page.waitForFunction(() => window.__ucd3d.player.state.mode === "walk");
+    await page.keyboard.press("v");
+    await page.waitForFunction(() => window.__ucd3d.player.state.mode === "over");
+    b = await state();
+    assert.ok(Math.abs(b.pitch - Math.PI / 4) < 1e-9 && Math.abs(b.dist - 260) < 1e-6, `opens at 45, 260 m off: ${JSON.stringify(b)}`);
+    assert.ok(Math.abs(b.spot[0] - b.you[0]) < 1e-6 && Math.abs(b.spot[1] - b.you[1]) < 1e-6, `looking at where you stand: ${b.spot} vs ${b.you}`);
     assert.deepStrictEqual(errors, []);
     await page.close();
   });

@@ -2,9 +2,9 @@
 import { createWorld } from "./world.js?v=9";
 import { buildBuildings } from "./buildings.js?v=15";
 import { buildGroundSurfaces } from "./ground.js?v=8";
-import { createOverheadCamera } from "./overhead.js?v=11";
-import { OPEN_PITCH, gaugeReadout, compassName, degreesWord } from "./overhead-core.js?v=4";
-import { createGauges } from "./gauges.js?v=3";
+import { createOverheadCamera } from "./overhead.js?v=12";
+import { OPEN_PITCH, gaugeReadout, compassName, degreesWord } from "./overhead-core.js?v=5";
+import { createGauges } from "./gauges.js?v=4";
 import { initialTheme, savedTheme, deviceTheme, saveTheme } from "./theme.js?v=7";
 import { buildHospital } from "./hospital.js?v=25";
 import { createPlayer } from "./player.js?v=29";
@@ -22,12 +22,12 @@ import { createCaptions } from "./captions.js?v=2";
 import { createSonar } from "./sonar.js?v=8";
 import { createPicking, enuToLonLat, mapsUrl } from "./picking.js?v=13";
 import { createSession } from "./session.js?v=4";
-import { createMinimap } from "./minimap.js?v=11";
+import { createMinimap } from "./minimap.js?v=12";
 import { loadAppConfig } from "./app-config.js?v=1";
 import { checkFun } from "./entitlement.js?v=1";
 import { initialPanelOpen, prefs } from "./minimap-core.js?v=2";
 import { wireTouch } from "./touch-controls.js?v=1";
-import { wireVr } from "./vr.js?v=3";
+import { wireVr } from "./vr.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 
@@ -109,8 +109,8 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
     player.setMode(mode);
     overhead.setEnabled(mode === "over");
     if (mode === "over") {
-      overhead.lookAt(player.object.position.x, player.object.position.z, 260);
       overhead.setPitch(OPEN_PITCH); // the view opens at pitch 45, halfway between straight down and level
+      overhead.lookAt(player.object.position.x, player.object.position.z, 260); // after the tilt: the camera tilts where it is
     }
     const over = mode === "over";
     gauges.show(over);
@@ -119,7 +119,7 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
     viewBtn.querySelector(".btn-txt").textContent = over ? "Walk" : "Overhead view";
     viewBtn.querySelector(".btn-ico").textContent = over ? "🚶" : "🚁";
     hint.textContent = over
-      ? "Overhead: W A S D move N W S E · drag moves the map · arrows tilt and turn · Shift+drag turns · + − zoom · the Zoom, Turn and Tilt buttons do the same · H heading and pitch · V or the Walk button to walk"
+      ? "Overhead: W A S D move N W S E · drag moves the map · arrows tilt and turn · Shift+drag looks around · + − zoom · the Zoom, Turn and Tilt buttons do the same · H heading and pitch · V or the Walk button to walk"
       : "Walk: W A S D · Shift runs · arrows look · E what's ahead / use elevator · P sonar · G guide me · V overhead · drag to look";
     canvas.setAttribute("aria-label", over ? OVERHEAD_LABEL : WALK_LABEL);
     const r = gaugeReadout(overhead.yaw, overhead.pitch);
@@ -134,9 +134,13 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
   // #status only: the voice would talk over itself on every tap, and H still reads it aloud.
   $("view-controls").addEventListener("click", (e) => {
     const action = e.target.closest("button[data-nudge]")?.dataset.nudge;
+    const was = overhead.distance;
     if (!action || !overhead.nudge(action)) return;
     const zoomed = action === "in" || action === "out";
-    say(zoomed ? `Zoomed ${action}, ${Math.round(overhead.distance)} metres away.` : gauges.text, { speak: false });
+    // at the end of the zoom's range nothing moved: say that, not a zoom that did not happen
+    const atEnd = zoomed && overhead.distance === was;
+    say(atEnd ? (action === "in" ? "As close as the view goes." : "As far out as the view goes.")
+      : zoomed ? `Zoomed ${action}, ${Math.round(overhead.distance)} metres away.` : gauges.text, { speak: false });
   });
   // V is a single-character shortcut, so it only fires while the map has focus (SC 2.1.4).
   const onViewKey = (e) => {
@@ -216,7 +220,7 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
     set onViewChange(fn) { onViewChange = fn; },
     setWayfinder(w) { wayfinder = w; },
     setWhere,
-    /** The inset map's click: look at that spot from overhead, switching view if walking. */
+    /** The inset map's click: go and look at that spot from overhead, switching view if walking. */
     showOverheadAt(x, z) {
       if (player.state.mode !== "over") setView("over");
       overhead.lookAt(x, z);
@@ -602,7 +606,7 @@ async function boot() {
     guideSound.update(dt); // after the route is up to date for where the walker now is
     sonar.update(dt);
     session.update(dt);
-    overhead.update(dt); // a no-op in VR: the camera rides a rig there, not the orbit (overhead.js)
+    overhead.update(dt); // a no-op in VR: the camera rides a rig there (overhead.js)
     vr.beforeRender(); // before anything reads the camera's place: in VR a view change goes back on a rig
     // The gauges and the inset map are drawn on the page, which a headset never shows: in VR
     // they wait, and the first frame back on the flat screen catches them up.

@@ -17,7 +17,7 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
 test("overhead: a plain drag pans the map, as the 2D map does; Shift+drag turns the view", async () => {
   const { dragAction } = await import(CORE);
   assert.strictEqual(dragAction({ shiftKey: false }), "pan");
-  assert.strictEqual(dragAction({ shiftKey: true }), "orbit");
+  assert.strictEqual(dragAction({ shiftKey: true }), "look");
 });
 
 test("overhead: a drag pulls the ground along with the pointer", async () => {
@@ -267,4 +267,92 @@ test("gauges: one degree reads in the singular, and the opening line says so too
   const t = gaugeText((-1 * Math.PI) / 180, (89 * Math.PI) / 180);
   assert.match(t, /heading 1 degree\./);
   assert.match(t, /Pitch 1 degree,/);
+});
+
+// The owner, 2026-12-29: "The camera should be focused on the overhead, not on the ground. I seem
+// to go in circles when turning side to side." The camera has its own place; a turn or a tilt
+// changes only the way it looks.
+test("helicopter: the spot looked at comes from the camera's place, heading and tilt", async () => {
+  const { lookDir, sightSpot, cameraFor, OPEN_PITCH } = await import(CORE);
+  const d = lookDir(0, OPEN_PITCH);
+  assert.ok(near(d[0], 0) && d[1] < 0 && d[2] < 0, `north and down at yaw 0: ${d}`);
+  assert.ok(near(Math.hypot(...d), 1), "a unit vector");
+  const east = lookDir(-Math.PI / 2, OPEN_PITCH);
+  assert.ok(east[0] > 0 && near(east[2], 0), `heading 90 looks east: ${east}`);
+  // the view setView() opens: 260 m from the spot, at 45
+  const cam = cameraFor(10, 20, 0, OPEN_PITCH, 260);
+  assert.ok(near(cam.x, 10) && near(cam.y, 260 * Math.SQRT1_2) && near(cam.z, 20 + 260 * Math.SQRT1_2), JSON.stringify(cam));
+  const spot = sightSpot(cam, 0, OPEN_PITCH);
+  assert.ok(near(spot.x, 10) && near(spot.z, 20) && near(spot.dist, 260), JSON.stringify(spot));
+  // round trip at any heading and tilt
+  for (const [yaw, pitch, dist] of [[1.3, 0.15, 900], [-2.2, 1.56, 25], [7, 0.9, 2500]]) {
+    const c = cameraFor(-40, 55, yaw, pitch, dist);
+    const s = sightSpot(c, yaw, pitch);
+    assert.ok(near(s.x, -40, 1e-6) && near(s.z, 55, 1e-6) && near(s.dist, dist, 1e-6), `${yaw} ${pitch} ${dist}: ${JSON.stringify(s)}`);
+  }
+});
+
+test("helicopter: turning from the opening view swings the spot looked at, not the camera", async () => {
+  const { sightSpot, cameraFor, OPEN_PITCH } = await import(CORE);
+  const cam = cameraFor(0, 0, 0, OPEN_PITCH, 260);
+  const before = sightSpot(cam, 0, OPEN_PITCH);
+  const after = sightSpot(cam, 0.18, OPEN_PITCH); // one tap of a turn key
+  // the 33 m the camera used to swing sideways is now the spot's to make
+  assert.ok(Math.hypot(after.x - before.x, after.z - before.z) > 30, JSON.stringify(after));
+  assert.ok(near(after.dist, 260), "at the same height and tilt the sight is as long");
+  // tilting toward the horizon at the same height sees further
+  assert.ok(sightSpot(cam, 0, 0.15).dist > 1000);
+});
+
+test("helicopter: held over the world, with no jump when a look stood it outside", async () => {
+  const { holdOverBox } = await import(CORE);
+  assert.deepStrictEqual(holdOverBox(10, 20, BOX, [0, 0]), [10, 20]);
+  assert.deepStrictEqual(holdOverBox(5000, -5000, BOX, [0, 0]), [BOX.maxX, BOX.minZ], "inside stays inside");
+  const out = [0, BOX.maxZ + 150]; // looking at a spot by the south edge stands the camera here
+  assert.deepStrictEqual(holdOverBox(30, out[1], BOX, out), [30, out[1]], "a sideways move does not snap it in");
+  assert.deepStrictEqual(holdOverBox(0, out[1] + 40, BOX, out), out, "never further out");
+  assert.deepStrictEqual(holdOverBox(0, out[1] - 40, BOX, out), [0, out[1] - 40], "it may come in");
+  assert.deepStrictEqual(holdOverBox(0, -5000, BOX, out), [0, BOX.minZ], "and then is held like any other");
+  assert.deepStrictEqual(holdOverBox(NaN, Infinity, BOX, [3, 4]), [3, 4], "a bad number never gets in");
+});
+
+test("helicopter: a zoom stays in its range, and brings back a sight a tilt left outside it", async () => {
+  const { zoomDist } = await import(CORE);
+  assert.strictEqual(zoomDist(260, 1.25, 25, 2500), 325);
+  assert.strictEqual(zoomDist(260, 0.8, 25, 2500), 208);
+  assert.strictEqual(zoomDist(2400, 1.25, 25, 2500), 2500);
+  assert.strictEqual(zoomDist(26, 0.8, 25, 2500), 25);
+  assert.strictEqual(zoomDist(9000, 1.25, 25, 2500), 9000, "already past the far end: no further");
+  assert.strictEqual(zoomDist(9000, 0.8, 25, 2500), 7200, "but it may come back");
+  assert.strictEqual(zoomDist(10, 0.8, 25, 2500), 10, "already nearer than the near end: no nearer");
+  assert.strictEqual(zoomDist(10, 1.25, 25, 2500), 12.5);
+  assert.strictEqual(zoomDist(260, NaN, 25, 2500), 260);
+});
+
+test("helicopter: a move covers ground by the camera's height, whatever the tilt", async () => {
+  const { moveSpan, cameraFor, OPEN_PITCH } = await import(CORE);
+  assert.ok(near(moveSpan(cameraFor(0, 0, 0, OPEN_PITCH, 260).y), 260), "as before at the opening view");
+  assert.strictEqual(moveSpan(100), moveSpan(100));
+  assert.ok(near(moveSpan(200), 2 * moveSpan(100)), "twice as high, twice as far");
+});
+
+test("helicopter: what is held on the campus is the spot looked at, or a point not far ahead when that is far off", async () => {
+  const { holdPoint, sightSpot, cameraFor, holdOverBox, OPEN_PITCH, HOLD_AHEAD, TILT_MIN } = await import(CORE);
+  const cam = cameraFor(30, -40, 0.7, OPEN_PITCH, 260);
+  const spot = sightSpot(cam, 0.7, OPEN_PITCH);
+  let h = holdPoint(cam, 0.7, OPEN_PITCH);
+  assert.ok(near(h.x, spot.x) && near(h.z, spot.z), "at the opening tilt: the spot itself, so every edge can be centred as before");
+  h = holdPoint(cam, 0.7, 1.56);
+  assert.ok(Math.hypot(h.x - cam.x, h.z - cam.z) < 3, "looking straight down: under the camera");
+  h = holdPoint(cam, 0, TILT_MIN);
+  assert.ok(near(h.ahead, HOLD_AHEAD * cam.y) && near(h.z, cam.z - HOLD_AHEAD * cam.y) && near(h.x, cam.x), `toward the horizon: ${HOLD_AHEAD} heights ahead, not the far spot: ${JSON.stringify(h)}`);
+  assert.ok(sightSpot(cam, 0, TILT_MIN).dist > 4 * h.ahead);
+  // S from the opening view, facing north: the spot reaches the south edge, the camera beyond it
+  let c = cameraFor(0, 0, 0, OPEN_PITCH, 900);
+  for (let i = 0; i < 40; i++) {
+    const was = holdPoint(c, 0, OPEN_PITCH);
+    const [, hz] = holdOverBox(was.x, was.z + 54, BOX, [was.x, was.z]);
+    c = { ...c, z: c.z + (hz - was.z) };
+  }
+  assert.ok(near(sightSpot(c, 0, OPEN_PITCH).z, BOX.maxZ), "the south edge comes to the middle of the view");
 });

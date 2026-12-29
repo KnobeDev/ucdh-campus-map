@@ -6,11 +6,12 @@ const MIN_FORESHORTEN = 0.3;
 
 /**
  * What a pointer drag does: pan the map, as a drag does on the 2D map (and as a finger can,
- * with no Shift key to hold), or with Shift held, turn and tilt the view around its spot.
+ * with no Shift key to hold), or with Shift held, look around: turn and tilt the camera where
+ * it is.
  * @param {{ shiftKey: boolean }} e  the pointer event
- * @returns {"pan" | "orbit"}
+ * @returns {"pan" | "look"}
  */
-export const dragAction = (e) => (e.shiftKey ? "orbit" : "pan");
+export const dragAction = (e) => (e.shiftKey ? "look" : "pan");
 
 /**
  * A drag of (dx, dy) screen pixels as a pan in the camera's ground frame, so the ground under
@@ -36,7 +37,7 @@ export function panToWorld(yaw, right, away) {
 }
 
 /**
- * The spot held inside the world's box (data.meta.world: the 3D world, not the 2D map's frame).
+ * A spot to look at, held inside the world's box (data.meta.world: the 3D world, not the 2D map's frame).
  * A value that isn't a finite number keeps the previous one, so one bad input can't lose the view.
  * @param {{ minX: number, maxX: number, minZ: number, maxZ: number }} box
  * @param {[number, number]} prev  the spot before this move
@@ -83,11 +84,100 @@ export function compassStep(action, step) {
   return null;
 }
 
+// ---- the camera's place and what it looks at (owner, 2026-12-29) ------------------------
+// The overhead camera is a helicopter: it has a place of its own (x east, y up, z south), a
+// heading (yaw) and a tilt (pitch, radians below level). Turning and tilting change only the
+// way it looks, never where it is. The spot it looks at is where its line of sight meets the
+// ground (y = 0): worked out from the camera, not the other way round.
+
+/** The way the camera looks, as a unit vector [x, y, z]: north (-z) and down at yaw 0. */
+export function lookDir(yaw, pitch) {
+  const cp = Math.cos(pitch);
+  return [-cp * Math.sin(yaw), -Math.sin(pitch), -cp * Math.cos(yaw)];
+}
+
+/**
+ * The spot on the ground the camera looks at, and how far along its line of sight that is.
+ * @param {{ x: number, y: number, z: number }} cam  the camera's place; y above the ground
+ * @returns {{ x: number, z: number, dist: number }}
+ */
+export function sightSpot(cam, yaw, pitch) {
+  const dist = cam.y / Math.sin(pitch);
+  const d = lookDir(yaw, pitch);
+  return { x: cam.x + d[0] * dist, z: cam.z + d[2] * dist, dist };
+}
+
+/** Where the camera stands to look at the ground spot (x, z) from `dist` metres, facing as given. */
+export function cameraFor(x, z, yaw, pitch, dist) {
+  const d = lookDir(yaw, pitch);
+  return { x: x - d[0] * dist, y: -d[1] * dist, z: z - d[2] * dist };
+}
+
+/** How far ahead of the camera, in heights, the point held on the campus may be (holdPoint). */
+export const HOLD_AHEAD = 1.5;
+
+/**
+ * The point on the ground that is held on the campus as the camera moves: the spot it looks at,
+ * or, when that is far off (a view tilted toward the horizon), the point HOLD_AHEAD heights
+ * ahead of it, which is still on screen. So at the usual tilts every edge of the campus can be
+ * brought to the middle of the view, as before, and a level look cannot hold the camera back.
+ * @param {{ x: number, y: number, z: number }} cam
+ * @returns {{ x: number, z: number, ahead: number }} `ahead`: metres along the ground from the camera
+ */
+export function holdPoint(cam, yaw, pitch) {
+  const ahead = Math.min(cam.y / Math.tan(pitch), HOLD_AHEAD * cam.y);
+  return { x: cam.x - Math.sin(yaw) * ahead, z: cam.z - Math.cos(yaw) * ahead, ahead };
+}
+
+/**
+ * A point on the ground after a move to (x, z), held over the world's box. Inside, it stays
+ * inside. From outside (a turn at the edge can swing the held point out), it may come in or
+ * slide along, never go further out: so no move ever makes the view jump. A value that isn't
+ * a finite number keeps the previous one.
+ * @param {{ minX: number, maxX: number, minZ: number, maxZ: number }} box
+ * @param {[number, number]} prev  where it was
+ * @returns {[number, number]}
+ */
+export function holdOverBox(x, z, box, prev) {
+  const fx = Number.isFinite(x) ? x : prev[0];
+  const fz = Number.isFinite(z) ? z : prev[1];
+  return [
+    Math.min(Math.max(fx, Math.min(box.minX, prev[0])), Math.max(box.maxX, prev[0])),
+    Math.min(Math.max(fz, Math.min(box.minZ, prev[1])), Math.max(box.maxZ, prev[1])),
+  ];
+}
+
+/**
+ * The camera's place on the ground, held no further outside the world's box than HOLD_AHEAD of
+ * its own heights: the furthest it ever needs to stand to have an edge of the campus in the
+ * middle of its view. Moves keep to this by holding holdPoint(); a zoom changes the height, and
+ * a turn can leave the held point outside, so a zoom holds the camera itself, and nothing a
+ * visitor does can carry it off for good.
+ * @returns {[number, number]}
+ */
+export function holdCamera(x, z, height, box) {
+  const m = HOLD_AHEAD * height;
+  return [Math.min(Math.max(x, box.minX - m), box.maxX + m), Math.min(Math.max(z, box.minZ - m), box.maxZ + m)];
+}
+
+/** The shallowest slope a zoom travels along (radians below level): tilted further toward the
+ *  horizon than this, one step would carry the camera hundreds of metres over the ground. */
+export const ZOOM_PITCH_MIN = 0.5;
+
+/**
+ * A length (the camera's height) after a zoom by `factor`, held in [min, max]. From outside
+ * that range a zoom may bring it back, never take it further.
+ */
+export function zoomDist(dist, factor, min, max) {
+  const next = dist * factor;
+  if (!Number.isFinite(next) || next <= 0) return dist;
+  return factor >= 1 ? Math.max(dist, Math.min(next, max)) : Math.min(dist, Math.max(next, min));
+}
+
 // ---- the heading strip and the pitch scale (owner, 2026-11-21) -------------------------
-// The camera sits at focus + dist*(cos p sin yaw, sin p, cos p cos yaw) and looks at the focus,
-// so it faces (-sin yaw, -cos yaw) in (x east, z south): north at yaw 0. Its look-down angle is
-// the internal pitch, so the pitch as shown is 90 minus it: 0 straight down at the map, 90 level
-// with the horizon, 45 halfway, which is where the view opens.
+// The camera faces (-sin yaw, -cos yaw) in (x east, z south): north at yaw 0. Its look-down
+// angle is the internal pitch, so the pitch as shown is 90 minus it: 0 straight down at the map,
+// 90 level with the horizon, 45 halfway, which is where the view opens.
 
 const DEG = 180 / Math.PI;
 /** The tilt's range, in radians above the ground: shown as about 81 down to just above 0. Never
@@ -102,6 +192,9 @@ export const displayPitch = (pitch) => 90 - pitch * DEG;
 export const pitchForDisplay = (deg) => (90 - deg) / DEG;
 /** Where the overhead view opens: shown pitch 45. */
 export const OPEN_PITCH = pitchForDisplay(45);
+/** How much ground a move covers, by the camera's height alone: the sight distance it would
+ *  have at the opening tilt. Looking toward the horizon must not make the helicopter faster. */
+export const moveSpan = (height) => height / Math.sin(OPEN_PITCH);
 
 const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const POINT_NAMES = { N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south", SW: "south-west", W: "west", NW: "north-west" };

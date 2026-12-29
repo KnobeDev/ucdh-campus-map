@@ -99,7 +99,7 @@ Remove. A refresh resumes the session; the session survives a silent guide for
 | **Captions on/off** | show or hide the caption line at the bottom of the screen: what the voice is saying, or each announcement when the voice is off (on by default) |
 | `G` / **Guide me** button | start (or stop) guidance to the chosen destination |
 | **Guiding sound on/off** | while you are guided, a short tone about once a second from 10 feet ahead along the route, placed by the way you face (in VR, your head), so you can turn toward it and follow. It pauses while you walk backwards and says so once ("Guiding sound paused while you walk backwards."), then once when it is back. Spoken messages are never held. On at the start of every visit; the choice is not stored |
-| `V` / **Overhead view** button | switch to the overhead orbit camera and back |
+| `V` / **Overhead view** button | switch to the overhead (helicopter) camera and back |
 | Overhead: `W` `A` `S` `D` | move the view north, west, south, east (whichever way the camera faces) |
 | Overhead: `↑` `↓`, `←` `→` (also `PgUp` `PgDn`, `Q` `E`) | tilt, turn |
 | Overhead: `+` `−`, drag, Shift+drag | zoom, move the map, turn it |
@@ -214,7 +214,7 @@ are straight lines until corridors are traced in the 2D editor.
 | `wayfind.js` | guided route: ribbon, legs, re-routing, arrival, indoor continuation |
 | `vr.js` / `vr-controls.js` | the VR view: the Enter VR button, the session, the camera rigs (at the walker's feet; a flying one overhead), the controllers and the menu inside the headset (`vr-math.js` is the tested maths: sticks, turns, the walk a stick asks for, the hop's check, the flight, the menu's layout) |
 | `touch-controls.js` | the touch joystick: shown on a touch screen only, pointer-only and `aria-hidden` (`joystick-core.js` is the tested maths: the knob, the dead zone, walk and pan directions, placement) |
-| `overhead.js` | keyboard-first orbit camera (`overhead-core.js` is the tested maths: keys, drag, heading and pitch, gauge placement) |
+| `overhead.js` | keyboard-first helicopter camera: it turns and tilts where it is (`overhead-core.js` is the tested maths: keys, drag, the camera's place and the spot it looks at, heading and pitch, gauge placement) |
 | `gauges.js` | the overhead view's heading strip (0-360 along the top) and pitch scale (0 straight down to 90 level, on the side) |
 | `labels.js` | canvas-texture text sprites |
 | `geometry.js` | shared ring → shape/extrude helpers, the merge-bucket rule |

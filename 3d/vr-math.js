@@ -196,7 +196,7 @@ export function segmentClear(x0, z0, x1, z1, isClear, step = HOP_STEP) {
   return true;
 }
 
-// ---- the overhead view in VR: a flight over the map (the flat view's orbit camera cannot carry
+// ---- the overhead view in VR: a flight over the map (the flat view's camera cannot carry
 // a headset, whose pose three.js puts on the camera's parent) ----
 export const FLY = Object.freeze({ start: 180, min: 40, max: 1200 }); // m above the ground
 
