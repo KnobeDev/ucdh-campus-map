@@ -2,9 +2,9 @@
 import { createWorld } from "./world.js?v=9";
 import { buildBuildings } from "./buildings.js?v=15";
 import { buildGroundSurfaces } from "./ground.js?v=8";
-import { createOverheadCamera } from "./overhead.js?v=12";
-import { OPEN_PITCH, gaugeReadout, compassName, degreesWord } from "./overhead-core.js?v=5";
-import { createGauges } from "./gauges.js?v=4";
+import { createOverheadCamera } from "./overhead.js?v=13";
+import { OPEN_PITCH, gaugeReadout, compassName, degreesWord } from "./overhead-core.js?v=6";
+import { createGauges } from "./gauges.js?v=5";
 import { initialTheme, savedTheme, deviceTheme, saveTheme } from "./theme.js?v=7";
 import { buildHospital } from "./hospital.js?v=25";
 import { createPlayer } from "./player.js?v=29";
@@ -27,7 +27,7 @@ import { loadAppConfig } from "./app-config.js?v=1";
 import { checkFun } from "./entitlement.js?v=1";
 import { initialPanelOpen, prefs } from "./minimap-core.js?v=2";
 import { wireTouch } from "./touch-controls.js?v=1";
-import { wireVr } from "./vr.js?v=4";
+import { wireVr } from "./vr.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,7 +86,7 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
   const hint = $("hint");
   // The map's name says how to drive the current view; the hint (aria-describedby) repeats it in short.
   const WALK_LABEL = canvas.getAttribute("aria-label");
-  const OVERHEAD_LABEL = "3D map of the UC Davis Health Sacramento campus, overhead view. W, A, S and D move the map north, west, south and east, and dragging moves it too. The arrow keys tilt and turn it: up and down tilt, left and right turn; Shift+drag, Q and E, and Page Up and Page Down do the same. Plus and minus zoom. H says the heading and the pitch. V or the Walk button returns to walking. Press Tab to leave the map.";
+  const OVERHEAD_LABEL = "3D map of the UC Davis Health Sacramento campus, overhead view. W, A, S and D move the map north, west, south and east, and dragging moves it too. The arrow keys tilt and turn it: up looks up toward the horizon, down looks down at the ground, left and right turn; Shift+drag, Q and E, and Page Up and Page Down do the same. Plus and minus zoom. H says the heading and the pitch. V or the Walk button returns to walking. Press Tab to leave the map.";
 
   const setWhere = () => {
     const f = player.state.floor;

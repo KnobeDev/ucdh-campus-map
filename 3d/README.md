@@ -101,7 +101,7 @@ Remove. A refresh resumes the session; the session survives a silent guide for
 | **Guiding sound on/off** | while you are guided, a short tone about once a second from 10 feet ahead along the route, placed by the way you face (in VR, your head), so you can turn toward it and follow. It pauses while you walk backwards and says so once ("Guiding sound paused while you walk backwards."), then once when it is back. Spoken messages are never held. On at the start of every visit; the choice is not stored |
 | `V` / **Overhead view** button | switch to the overhead (helicopter) camera and back |
 | Overhead: `W` `A` `S` `D` | move the view north, west, south, east (whichever way the camera faces) |
-| Overhead: `↑` `↓`, `←` `→` (also `PgUp` `PgDn`, `Q` `E`) | tilt, turn |
+| Overhead: `↑` `↓`, `←` `→` (also `PgUp` `PgDn`, `Q` `E`) | tilt (up looks up toward the horizon, down looks down), turn |
 | Overhead: `+` `−`, drag, Shift+drag | zoom, move the map, turn it |
 | Overhead: **Zoom in** / **Zoom out**, **Turn left** / **Turn right**, **Tilt up** / **Tilt down** buttons (under Menu, in the overhead view only) | the same zoom, turn and tilt for a finger or any pointer, one key tap's worth a press |
 | Overhead: `H` | say the heading and the pitch shown on the gauges |

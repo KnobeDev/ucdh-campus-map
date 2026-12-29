@@ -148,13 +148,13 @@ test("the 3D page's controls around the scene", { skip: !PLAYWRIGHT && "set PLAY
     await page.waitForFunction((was) => document.getElementById("gauge-text").textContent !== was, left);
     assert.strictEqual(await gauge(), start, "Turn right undoes Turn left");
     const pitchOf = (s) => Number(/Pitch (\d+) degrees/.exec(s)[1]);
-    await page.locator("#over-tilt-down").tap();
+    await page.locator("#over-tilt-up").tap();
     await page.waitForFunction((was) => document.getElementById("gauge-text").textContent !== was, start);
-    assert.ok(pitchOf(await gauge()) > 45, "Tilt down is the down arrow: toward the horizon");
-    await page.locator("#over-tilt-up").tap();
-    await page.locator("#over-tilt-up").tap();
+    assert.ok(pitchOf(await gauge()) > 45, "Tilt up is the up arrow: it looks up, toward the horizon");
+    await page.locator("#over-tilt-down").tap();
+    await page.locator("#over-tilt-down").tap();
     await page.waitForFunction(() => /Pitch (\d+)/.exec(document.getElementById("gauge-text").textContent)[1] < 45);
-    assert.strictEqual(await page.evaluate(() => document.activeElement.id), "over-tilt-up", "focus stays on the button, to press again");
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), "over-tilt-down", "focus stays on the button, to press again");
     const metres = async () => Number(/^Zoomed (?:in|out), (\d+) metres away\.$/.exec(await text(page, "#status"))?.[1]);
     await page.locator("#over-zoom-in").tap();
     await page.waitForFunction(() => /^Zoomed in/.test(document.getElementById("status").textContent));

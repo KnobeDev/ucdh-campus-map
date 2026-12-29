@@ -13,7 +13,7 @@
 // nothing fires on pointer-down alone (SC 2.5.2 pointer cancellation) and there
 // is no motion unless the user is actively driving it.
 import * as THREE from "./lib/three.module.js";
-import { dragAction, dragToPan, panToWorld, clampToBox, holdOverBox, keyAction, compassStep, lookDir, sightSpot, cameraFor, holdPoint, holdCamera, zoomDist, moveSpan, ZOOM_PITCH_MIN, TILT_MIN, TILT_MAX, OPEN_PITCH } from "./overhead-core.js?v=5";
+import { dragAction, dragToPan, panToWorld, clampToBox, holdOverBox, keyAction, compassStep, lookDir, sightSpot, cameraFor, holdPoint, holdCamera, zoomDist, moveSpan, ZOOM_PITCH_MIN, TILT_MIN, TILT_MAX, OPEN_PITCH } from "./overhead-core.js?v=6";
 import { clampStick, stickPan } from "./joystick-core.js?v=1";
 
 const PAN_SPEED = 220; // metres per second at 1× zoom, scaled by the camera's height (moveSpan)
@@ -123,8 +123,8 @@ export function createOverheadCamera(world, canvas) {
     else if (action === "cw") turn(-NUDGE_ROT);
     else if (action === "in") zoom(1 / ZOOM_RATE);
     else if (action === "out") zoom(ZOOM_RATE);
-    else if (action === "tiltUp") tilt(NUDGE_ROT);
-    else if (action === "tiltDown") tilt(-NUDGE_ROT);
+    else if (action === "tiltUp") tilt(-NUDGE_ROT); // up looks up, toward the horizon (pitch is radians below level)
+    else if (action === "tiltDown") tilt(NUDGE_ROT);
     apply(); // a tap shows at once, not a frame later
   }
 
@@ -225,8 +225,8 @@ export function createOverheadCamera(world, canvas) {
         if (keys.has("cw")) turn(-ROT_SPEED * dt);
         if (keys.has("in")) zoom(1 - 0.9 * dt);
         if (keys.has("out")) zoom(1 + 0.9 * dt);
-        if (keys.has("tiltUp")) tilt(ROT_SPEED * dt);
-        if (keys.has("tiltDown")) tilt(-ROT_SPEED * dt);
+        if (keys.has("tiltUp")) tilt(-ROT_SPEED * dt);
+        if (keys.has("tiltDown")) tilt(ROT_SPEED * dt);
       }
       if (stick.x || stick.z) {
         // the keys' speed at a full push, scaled by the camera's height as theirs is

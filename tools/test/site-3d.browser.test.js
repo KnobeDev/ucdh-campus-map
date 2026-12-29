@@ -465,14 +465,14 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     const flat = await state();
     const tiltOf = () => page.evaluate(() => window.__ucd3d.overhead.pitch);
     const t0 = await tiltOf();
-    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
     const lower = await state();
-    assert.ok(await tiltOf() < t0 - 0.1, "the down arrow tilts the view toward the horizon");
+    assert.ok(await tiltOf() < t0 - 0.1, "the up arrow tilts the view up, toward the horizon");
     assert.ok(same(lower.cam, flat.cam), `where the camera is: ${flat.cam} -> ${lower.cam}`);
     assert.ok(Math.hypot(lower.x - flat.x, lower.z - flat.z) > 30, "so it looks further off");
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowUp");
-    assert.ok(await tiltOf() > t0 + 0.1, "the up arrow tilts it back, toward straight down");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    assert.ok(await tiltOf() > t0 + 0.1, "the down arrow tilts it back down, toward the ground");
     await page.keyboard.press("ArrowRight");
     const st2 = await state();
     assert.ok(same(st2.cam, flat.cam), "and no arrow moves the camera");
@@ -549,7 +549,7 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     still(a, b, "the left arrow held");
     assert.ok(b.yaw > a.yaw + 0.2, `and it turned: ${a.yaw} -> ${b.yaw}`);
     // Tilting: the arrows and Page Up / Page Down, to both ends of the scale and back.
-    for (const [down, up] of [["ArrowDown", "ArrowUp"], ["PageDown", "PageUp"]]) {
+    for (const [down, up] of [["ArrowUp", "ArrowDown"], ["PageUp", "PageDown"]]) {
       a = await state();
       for (let i = 0; i < 10; i++) await page.keyboard.press(down);
       const low = await state();
@@ -607,7 +607,7 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     await tap("w");
     b = await state();
     assert.ok(Math.abs(b.cam[2] - a.cam[2] + 15.6) < 1e-6 && Math.abs(b.cam[0] - a.cam[0]) < 1e-9 && Math.abs(b.cam[1] - a.cam[1]) < 1e-9, `W: 15.6 m north: ${a.cam} -> ${b.cam}`);
-    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowUp");
     a = await state();
     await tap("d");
     b = await state();
@@ -631,7 +631,7 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     await page.locator("#over-zoom-out").click();
     assert.strictEqual(await page.locator("#status").textContent(), "As far out as the view goes.");
     await page.locator("#scene").focus();
-    for (let i = 0; i < 8; i++) await page.keyboard.press("PageDown");
+    for (let i = 0; i < 8; i++) await page.keyboard.press("PageUp");
     a = await state();
     assert.ok(a.dist > 2500, `toward the horizon the sight is ${a.dist} m long`);
     await tap("-");
@@ -642,7 +642,7 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     assert.ok(Math.hypot(b.cam[0] - a.cam[0], b.cam[2] - a.cam[2]) < a.cam[1], `without a leap over the ground: ${a.cam} -> ${b.cam}`);
     // and at a middling height the same tilt leaves the zoom working both ways
     await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(0, 0, 900); });
-    for (let i = 0; i < 8; i++) await page.keyboard.press("PageDown");
+    for (let i = 0; i < 8; i++) await page.keyboard.press("PageUp");
     a = await state();
     assert.ok(a.dist > 2500, `sight ${a.dist} m`);
     await page.locator("#over-zoom-out").click();
@@ -679,7 +679,7 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
 
     // Walk and back: the view opens again over where you stand, at 45, 260 m off.
     await page.locator("#scene").focus();
-    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowUp");
     await page.keyboard.press("v");
     await page.waitForFunction(() => window.__ucd3d.player.state.mode === "walk");
     await page.keyboard.press("v");
@@ -1043,18 +1043,18 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     await page.keyboard.press("w");
     const w = await read();
     assert.strictEqual(w.heading, h.heading, "W keeps the heading");
-    // Down tilts toward the horizon (toward 90), up toward straight down (toward 0).
-    await page.keyboard.press("ArrowDown");
-    const down = await read();
-    assert.ok(num(down.pitch) > 45, `down arrow: ${down.pitch}`);
-    await page.keyboard.press("ArrowUp");
+    // Up looks up, toward the horizon (toward 90); down looks down, toward the ground (toward 0).
     await page.keyboard.press("ArrowUp");
     const up = await read();
-    assert.ok(num(up.pitch) < 45, `up arrow: ${up.pitch}`);
-    for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowUp");
+    assert.ok(num(up.pitch) > 45, `up arrow: ${up.pitch}`);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    const down = await read();
+    assert.ok(num(down.pitch) < 45, `down arrow: ${down.pitch}`);
+    for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown");
     const top = await read();
     assert.ok(num(top.pitch) >= 0 && num(top.pitch) <= 2, `close to straight down at the end of the scale: ${top.pitch}`);
-    for (let i = 0; i < 14; i++) await page.keyboard.press("ArrowDown");
+    for (let i = 0; i < 14; i++) await page.keyboard.press("ArrowUp");
     const level = await read();
     assert.ok(num(level.pitch) >= 80 && num(level.pitch) < 90, `toward the horizon, short of level: ${level.pitch}`);
     // H says it on request.

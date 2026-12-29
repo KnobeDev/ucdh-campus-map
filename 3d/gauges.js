@@ -9,7 +9,7 @@
 // they sit under the panel, the inset map and the captions. placeGauges (overhead-core.js)
 // keeps them clear of those and of the touch joystick anyway, and leaves a gauge out where
 // there is no room.
-import { gaugeReadout, gaugeText, headingDeg, displayPitch, headingTicks, pitchTicks, placeGauges } from "./overhead-core.js?v=5";
+import { gaugeReadout, gaugeText, headingDeg, displayPitch, headingTicks, pitchTicks, placeGauges } from "./overhead-core.js?v=6";
 
 const HALF_SPAN = 60; // degrees either side of the middle of the heading strip
 const STEP = 10; // a tick every 10 degrees; labelled every 30, N E S W at the quarters

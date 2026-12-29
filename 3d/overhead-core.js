@@ -50,7 +50,8 @@ export function clampToBox(x, z, box, prev) {
 }
 
 // The overhead view's keys. W A S D move the view due north, west, south, east on the ground,
-// whichever way the camera faces; the arrows tilt it (up, down) and turn it (left, right);
+// whichever way the camera faces; the arrows tilt it (up looks up toward the horizon, down looks
+// down at the ground: the owner, 2026-12-29) and turn it (left, right);
 // Q E turn, PgUp PgDn tilt and + − zoom as before. A key with Ctrl, Alt or Meta held is the
 // browser's or the system's (Ctrl+W closes the tab), never a move.
 const KEY_ACTIONS = {

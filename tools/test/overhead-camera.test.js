@@ -72,6 +72,7 @@ test("helicopter: a full turn, by every control that turns, leaves the camera ex
 });
 
 test("helicopter: tilting, by every control that tilts, leaves the camera exactly where it is", async () => {
+  const THREE0 = await import(D3("lib/three.module.js"));
   const c = await make();
   const start = c.at();
   for (const key of TILT_KEYS) {
@@ -84,6 +85,17 @@ test("helicopter: tilting, by every control that tilts, leaves the camera exactl
   for (const action of ["tiltUp", "tiltDown", "tiltDown", "tiltUp"]) { c.o.nudge(action); assert.deepStrictEqual(c.at(), start, `the Tilt button (${action})`); }
   c.drag(0, 400, true); c.drag(0, -700, true); c.drag(120, 90, true);
   assert.deepStrictEqual(c.at(), start, "Shift+drag up and down");
+  // up looks up, toward the horizon; down looks down, at the ground: keys, buttons and a drag alike
+  for (const [up, down] of [[() => c.tap("ArrowUp"), () => c.tap("ArrowDown")], [() => c.tap("PageUp"), () => c.tap("PageDown")],
+    [() => c.o.nudge("tiltUp"), () => c.o.nudge("tiltDown")], [() => c.drag(0, -40, true), () => c.drag(0, 40, true)]]) {
+    c.o.setPitch(Math.PI / 4);
+    const level = () => -c.camera.getWorldDirection(new THREE0.Vector3()).y; // 0 level, 1 straight down
+    const l0 = level();
+    up();
+    assert.ok(level() < l0 - 0.05, "up looks nearer the horizon");
+    down(); down();
+    assert.ok(level() > l0 + 0.05, "down looks nearer the ground");
+  }
   c.o.setPitch(0.3);
   assert.deepStrictEqual(c.at(), start, "setPitch");
   // and the camera looks along its heading and tilt
@@ -140,7 +152,7 @@ test("helicopter: every edge of the campus can be brought to the middle of the v
 test("helicopter: no run of turns, tilts, zooms, moves and looks carries the camera off the campus", async () => {
   const c = await make();
   for (let i = 0; i < 30; i++) c.tap("-");
-  for (let i = 0; i < 10; i++) c.tap("ArrowDown");
+  for (let i = 0; i < 10; i++) c.tap("ArrowUp");
   for (let round = 0; round < 4; round++) {
     for (let i = 0; i < 40; i++) c.tap("+");
     for (let i = 0; i < 17; i++) c.tap("q");

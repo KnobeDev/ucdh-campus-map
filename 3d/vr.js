@@ -17,7 +17,7 @@
 import * as THREE from "./lib/three.module.js";
 import { EYE } from "./world.js?v=9";
 import { FLY, flyStep } from "./vr-math.js?v=1";
-import { clampToBox } from "./overhead-core.js?v=5";
+import { clampToBox } from "./overhead-core.js?v=6";
 import { createVrControls } from "./vr-controls.js?v=1";
 
 // The page's buttons the menu carries, in order. Hidden ones (Use elevator away from a lift,
