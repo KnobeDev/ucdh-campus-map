@@ -107,6 +107,38 @@ official floor diagram), the editor toolbar, and anything under `uploads/`.
 The site compiles the JSX ahead of time and serves React itself, so its page
 loads nothing from another host.
 
+## Published edits: closures and events added on the site
+
+An admin can publish construction closures and events on the site without a
+new release of this map. Both maps ask the site for them as they load and
+combine them with the closures the release ships, before anything is drawn,
+listed or routed.
+
+| File | Purpose |
+|---|---|
+| `campus-edits.js` | The document (closures and events, positions in metres), its strict reader, the date rule, and how a release's closures and the document combine |
+| `campus-edits-loader.js` | Fetching it with a 4 second limit, and the check an open map makes for something newer |
+| `3d/edits.js` | The 3D map's use of the two |
+| `site-data.js` (`withEdits`) | The 2D map's use of the two |
+
+The first two are shared word for word with the UC Davis campus map, the
+site's server and the editor page. They know nothing of this map; do not put
+anything map-specific in them.
+
+- **Where the maps ask:** `editsUrl` in `3d/app-config.json`, an optional key.
+  Left out or `null` (as in the committed local file), nothing is asked and the
+  maps show the release's data.
+- **Dates:** a closure is in force from its start date to its end date, both
+  included, on the campus's own calendar. One still to start blocks nothing; it
+  is listed with the day it starts and drawn as an outline.
+- **Failure:** a slow, broken or unreadable answer never stops a map. It opens
+  on the release's data and says the latest closures could not be loaded. "Not
+  found" means edits are switched off, and nothing is said.
+- **An open map never changes by itself.** When the site has a newer version,
+  or a dated closure starts or ends, the map says so once and offers a Reload
+  map button (WCAG 2.1 SC 2.2.2).
+- **Text only:** names, notes and titles are written as text, never as markup.
+
 ## Accessibility of the 2D map
 
 The target is WCAG 2.1 Level A and AA. What the page does:
@@ -142,6 +174,9 @@ node --test "tools/test/*.test.js"
 PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node --test tools/test/site-mode.browser.test.js
 # the 3D page in both builds (software rendering is enough):
 PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node --test tools/test/site-3d.browser.test.js
+# published edits on both maps (lists, messages, the reload notice), with axe:
+PLAYWRIGHT_MODULE=/path/to/node_modules/playwright AXE_MODULE=/path/to/node_modules/axe-core \
+  node --test --test-concurrency=1 tools/test/edits.browser.test.js
 # and the 2D page's accessibility, with axe:
 PLAYWRIGHT_MODULE=/path/to/node_modules/playwright AXE_MODULE=/path/to/node_modules/axe-core \
   node --test tools/test/a11y.browser.test.js
