@@ -1,7 +1,7 @@
 // Overhead camera for the scene shell: a helicopter. It has a place of its own over the campus,
 // a heading and a tilt; turning and tilting change only the way it looks, never where it is
 // (the owner, 2026-12-29: it used to orbit a spot on the ground, so a turn swung the camera
-// round in a circle). Driven by keyboard first (W A S D move it north, west, south, east; the
+// round in a circle). Driven by keyboard first (W A S D move it forward, left, back, right, the way it faces; the
 // arrows tilt and turn it; Q/E turn, PgUp/PgDn tilt, +/- zoom along its line of sight) and by
 // pointer drag / wheel second: a drag pans the map as it does on the 2D map (mouse, pen or
 // finger), Shift+drag looks around; the Zoom, Turn and Tilt buttons (index.html, main.js) do
@@ -13,7 +13,7 @@
 // nothing fires on pointer-down alone (SC 2.5.2 pointer cancellation) and there
 // is no motion unless the user is actively driving it.
 import * as THREE from "./lib/three.module.js";
-import { dragAction, dragToPan, panToWorld, clampToBox, holdOverBox, keyAction, compassStep, lookDir, sightSpot, cameraFor, holdPoint, holdCamera, zoomDist, moveSpan, ZOOM_PITCH_MIN, TILT_MIN, TILT_MAX, OPEN_PITCH } from "./overhead-core.js?v=6";
+import { dragAction, dragToPan, panToWorld, clampToBox, holdOverBox, keyAction, moveStep, MOVE_ACTIONS, lookDir, sightSpot, cameraFor, holdPoint, holdCamera, zoomDist, moveSpan, ZOOM_PITCH_MIN, TILT_MIN, TILT_MAX, OPEN_PITCH } from "./overhead-core.js?v=7";
 import { clampStick, stickPan } from "./joystick-core.js?v=1";
 
 const PAN_SPEED = 220; // metres per second at 1× zoom, scaled by the camera's height (moveSpan)
@@ -104,8 +104,8 @@ export function createOverheadCamera(world, canvas) {
 
   const turn = (d) => { yaw += d; sync(); };
 
-  // One key event as one action (overhead-core.js keyAction): W A S D move due north, west,
-  // south, east; the arrows tilt (up, down) and turn (left, right); Q E, PgUp PgDn, + − too.
+  // One key event as one action (overhead-core.js keyAction): W A S D move forward, left,
+  // back, right, the way the camera faces; the arrows tilt (up, down) and turn (left, right); Q E, PgUp PgDn, + − too.
   // Everything a drag does is reachable by keyboard (SC 2.1.1).
   const actionOf = keyAction;
   const tilt = (d) => { pitch = Math.min(Math.max(pitch + d, TILT_MIN), TILT_MAX); sync(); };
@@ -117,7 +117,7 @@ export function createOverheadCamera(world, canvas) {
   const NUDGE_ROT = 0.18; // radians per tap
   function nudge(action) {
     const step = moveSpan(at.y) * NUDGE_PAN;
-    const by = compassStep(action, step);
+    const by = moveStep(action, yaw, step);
     if (by) move(by[0], by[1]);
     else if (action === "ccw") turn(NUDGE_ROT);
     else if (action === "cw") turn(-NUDGE_ROT);
@@ -216,9 +216,9 @@ export function createOverheadCamera(world, canvas) {
       if (!enabled) return;
       if (keys.size) {
         const step = PAN_SPEED * dt * (moveSpan(at.y) / 900);
-        for (const a of ["north", "south", "east", "west"]) {
+        for (const a of MOVE_ACTIONS) {
           if (!keys.has(a)) continue;
-          const [dx, dz] = compassStep(a, step);
+          const [dx, dz] = moveStep(a, yaw, step);
           move(dx, dz);
         }
         if (keys.has("ccw")) turn(ROT_SPEED * dt);

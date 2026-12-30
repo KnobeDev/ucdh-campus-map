@@ -2,9 +2,9 @@
 import { createWorld } from "./world.js?v=9";
 import { buildBuildings } from "./buildings.js?v=15";
 import { buildGroundSurfaces } from "./ground.js?v=8";
-import { createOverheadCamera } from "./overhead.js?v=13";
-import { OPEN_PITCH, gaugeReadout, compassName, degreesWord } from "./overhead-core.js?v=6";
-import { createGauges } from "./gauges.js?v=5";
+import { createOverheadCamera } from "./overhead.js?v=14";
+import { OPEN_PITCH, gaugeReadout, compassName, degreesWord } from "./overhead-core.js?v=7";
+import { createGauges } from "./gauges.js?v=6";
 import { initialTheme, savedTheme, deviceTheme, saveTheme } from "./theme.js?v=7";
 import { buildHospital } from "./hospital.js?v=25";
 import { createPlayer } from "./player.js?v=29";
@@ -27,7 +27,7 @@ import { loadAppConfig } from "./app-config.js?v=1";
 import { checkFun } from "./entitlement.js?v=1";
 import { initialPanelOpen, prefs } from "./minimap-core.js?v=2";
 import { wireTouch } from "./touch-controls.js?v=1";
-import { wireVr } from "./vr.js?v=5";
+import { wireVr } from "./vr.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,7 +86,7 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
   const hint = $("hint");
   // The map's name says how to drive the current view; the hint (aria-describedby) repeats it in short.
   const WALK_LABEL = canvas.getAttribute("aria-label");
-  const OVERHEAD_LABEL = "3D map of the UC Davis Health Sacramento campus, overhead view. W, A, S and D move the map north, west, south and east, and dragging moves it too. The arrow keys tilt and turn it: up looks up toward the horizon, down looks down at the ground, left and right turn; Shift+drag, Q and E, and Page Up and Page Down do the same. Plus and minus zoom. H says the heading and the pitch. V or the Walk button returns to walking. Press Tab to leave the map.";
+  const OVERHEAD_LABEL = "3D map of the UC Davis Health Sacramento campus, overhead view. W, A, S and D move the camera the way it faces: W forward, S back, A left and D right. Dragging moves the map. The arrow keys tilt and turn it: up looks up toward the horizon, down looks down at the ground, left and right turn; Shift+drag, Q and E, and Page Up and Page Down do the same. Plus and minus zoom. H says the heading and the pitch. V or the Walk button returns to walking. Press Tab to leave the map.";
 
   const setWhere = () => {
     const f = player.state.floor;
@@ -119,12 +119,12 @@ function wireWalker(world, player, overhead, gauges, hospital, canvas) {
     viewBtn.querySelector(".btn-txt").textContent = over ? "Walk" : "Overhead view";
     viewBtn.querySelector(".btn-ico").textContent = over ? "🚶" : "🚁";
     hint.textContent = over
-      ? "Overhead: W A S D move N W S E · drag moves the map · arrows tilt and turn · Shift+drag looks around · + − zoom · the Zoom, Turn and Tilt buttons do the same · H heading and pitch · V or the Walk button to walk"
+      ? "Overhead: W A S D move forward, left, back, right · drag moves the map · arrows tilt and turn · Shift+drag looks around · + − zoom · the Zoom, Turn and Tilt buttons do the same · H heading and pitch · V or the Walk button to walk"
       : "Walk: W A S D · Shift runs · arrows look · E what's ahead / use elevator · P sonar · G guide me · V overhead · drag to look";
     canvas.setAttribute("aria-label", over ? OVERHEAD_LABEL : WALK_LABEL);
     const r = gaugeReadout(overhead.yaw, overhead.pitch);
     say(over
-      ? `Overhead view, facing ${compassName(r.heading)}, pitch ${degreesWord(r.pitch)}. W, A, S and D move the map north, west, south and east; the arrow keys tilt and turn it; H says the heading and pitch.`
+      ? `Overhead view, facing ${compassName(r.heading)}, pitch ${degreesWord(r.pitch)}. W, A, S and D move forward, left, back and right; the arrow keys tilt and turn the view; H says the heading and pitch.`
       : "Walking view.");
     canvas.focus();
   }

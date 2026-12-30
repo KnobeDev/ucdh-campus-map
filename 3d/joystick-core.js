@@ -5,7 +5,7 @@
 // Conventions: the stick's x is right and z is down the screen (backward), so pushing it up is
 // -z. Walking, three.js yaw + turns left and forward is (-sin yaw, -cos yaw) on the ground
 // (x east, z south). Overhead, "up" on the stick is the way the camera faces: the top of the screen.
-import { panToWorld } from "./overhead-core.js?v=6";
+import { panToWorld } from "./overhead-core.js?v=7";
 
 /** Of the knob's travel: a resting thumb never walks. */
 export const JOYSTICK_DEAD_ZONE = 0.12;

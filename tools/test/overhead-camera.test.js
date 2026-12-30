@@ -104,11 +104,52 @@ test("helicopter: tilting, by every control that tilts, leaves the camera exactl
   assert.ok(Math.abs(f.y + Math.sin(c.o.pitch)) < 1e-9 && Math.abs(Math.atan2(-f.x, -f.z) - Math.atan2(Math.sin(c.o.yaw), Math.cos(c.o.yaw))) < 1e-9, `${f.x} ${f.y} ${f.z}`);
 });
 
+// The owner, 2026-12-29: W A S D follow the camera, for a tap and for a held key alike.
+test("helicopter: W A S D move forward, left, back and right on screen, facing north, east, south and west", async () => {
+  const E = [1, 0], W = [-1, 0], N = [0, -1], S = [0, 1]; // +x east, +z south
+  const facing = [
+    ["north", 0, { w: N, s: S, d: E, a: W }],
+    ["east", -Math.PI / 2, { w: E, s: W, d: S, a: N }],
+    ["south", Math.PI, { w: S, s: N, d: W, a: E }],
+    ["west", Math.PI / 2, { w: W, s: E, d: N, a: S }],
+  ];
+  for (const [name, yaw, want] of facing) {
+    const c = await make();
+    c.drag(-yaw / 0.005, 0, true); // Shift+drag turns 0.005 rad a pixel, where the camera is
+    assert.ok(Math.abs(c.o.yaw - yaw) < 1e-9, `facing ${name}: ${c.o.yaw}`);
+    for (const [key, [ux, uz]] of Object.entries(want)) {
+      for (const k of [key, key.toUpperCase()]) {
+        let a = c.at();
+        c.tap(k);
+        let b = c.at();
+        assert.ok(Math.abs(b[0] - a[0] - 15.6 * ux) < 1e-6 && Math.abs(b[2] - a[2] - 15.6 * uz) < 1e-6 && b[1] === a[1], `facing ${name}, ${k} tapped: ${a} -> ${b}`);
+        a = c.at();
+        c.hold(k, 0.5);
+        b = c.at();
+        const along = (b[0] - a[0]) * ux + (b[2] - a[2]) * uz, across = (b[0] - a[0]) * uz - (b[2] - a[2]) * ux;
+        assert.ok(along > 20 && Math.abs(across) < 1e-6 && b[1] === a[1], `facing ${name}, ${k} held: ${along} along, ${across} across`);
+      }
+      assert.ok(Math.abs(c.o.yaw - yaw) < 1e-9, "a move keeps the heading");
+      c.open(); c.drag(-(yaw - c.o.yaw) / 0.005, 0, true); // back to the middle, clear of the edges
+    }
+  }
+  // and at a heading between: W goes where the camera looks, D to its right
+  const c = await make();
+  c.drag(-2.2 / 0.005, 0, true);
+  const THREE = await import(D3("lib/three.module.js"));
+  const look = c.camera.getWorldDirection(new THREE.Vector3());
+  const g = Math.hypot(look.x, look.z);
+  let a = c.at(); c.tap("w"); let b = c.at();
+  assert.ok(Math.abs(b[0] - a[0] - (15.6 * look.x) / g) < 1e-6 && Math.abs(b[2] - a[2] - (15.6 * look.z) / g) < 1e-6, "W: the way the camera looks");
+  a = c.at(); c.tap("d"); b = c.at();
+  assert.ok(Math.abs(b[0] - a[0] - (15.6 * -look.z) / g) < 1e-6 && Math.abs(b[2] - a[2] - (15.6 * look.x) / g) < 1e-6, "D: to its right");
+});
+
 test("helicopter: moving and zooming still move it; a zoom keeps the spot looked at and can be undone", async () => {
   const c = await make();
   let a = c.at();
   c.tap("w");
-  assert.ok(Math.abs(c.at()[2] - a[2] + 15.6) < 1e-9 && c.at()[0] === a[0] && c.at()[1] === a[1], "W: 6% of 260 m north");
+  assert.ok(Math.abs(c.at()[2] - a[2] + 15.6) < 1e-9 && c.at()[0] === a[0] && c.at()[1] === a[1], "W, facing north: 6% of 260 m north");
   c.o.setPitch(0.15);
   a = c.at();
   c.tap("d");
@@ -142,7 +183,12 @@ test("helicopter: every edge of the campus can be brought to the middle of the v
       const c = await make();
       for (let i = 0; i < turns; i++) c.tap("q");
       c.hold(key, 40);
-      assert.ok(Math.abs(c.o.focus[axis] - edge) < 1e-6, `${key} after ${turns} turns: the spot is at the edge: ${c.o.focus[axis]} of ${edge}`);
+      const f = c.o.focus;
+      const inside = f.x >= BOX.minX - 1e-6 && f.x <= BOX.maxX + 1e-6 && f.z >= BOX.minZ - 1e-6 && f.z <= BOX.maxZ + 1e-6;
+      const toEdge = Math.min(f.x - BOX.minX, BOX.maxX - f.x, f.z - BOX.minZ, BOX.maxZ - f.z);
+      assert.ok(inside && Math.abs(toEdge) < 1e-6, `${key} after ${turns} turns: the spot is held at an edge: ${f.x}, ${f.z}`);
+      // facing north the keys are the compass: each edge by its own key
+      if (turns === 0) assert.ok(Math.abs(f[axis] - edge) < 1e-6, `${key}, facing north: the spot is at its edge: ${f[axis]} of ${edge}`);
     }
   }
 });

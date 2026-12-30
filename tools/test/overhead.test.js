@@ -78,15 +78,15 @@ test("overhead: drags from the middle reach every edge of the 3D world", async (
   assert.ok(near(run(0, -300)[1], BOX.maxZ), "dragging up reaches the south edge");
 });
 
-test("overhead keys: W A S D move north, west, south, east; the arrows tilt and turn; Q E, PgUp PgDn and + − as before", async () => {
+test("overhead keys: W A S D move forward, left, back, right; the arrows tilt and turn; Q E, PgUp PgDn and + − as before", async () => {
   const { keyAction } = await import(CORE);
   const k = (key, code, extra = {}) => keyAction({ key, code, shiftKey: false, ...extra });
-  assert.strictEqual(k("w", "KeyW"), "north");
-  assert.strictEqual(k("W", "KeyW"), "north", "with Caps Lock too");
-  assert.strictEqual(k("a", "KeyA"), "west");
-  assert.strictEqual(k("s", "KeyS"), "south");
-  assert.strictEqual(k("d", "KeyD"), "east");
-  assert.strictEqual(k("", "KeyD"), "east", "by the physical key when no character comes");
+  assert.strictEqual(k("w", "KeyW"), "forward");
+  assert.strictEqual(k("W", "KeyW"), "forward", "with Caps Lock too");
+  assert.strictEqual(k("a", "KeyA"), "left");
+  assert.strictEqual(k("s", "KeyS"), "back");
+  assert.strictEqual(k("d", "KeyD"), "right");
+  assert.strictEqual(k("", "KeyD"), "right", "by the physical key when no character comes");
   assert.strictEqual(k("ArrowUp", "ArrowUp"), "tiltUp");
   assert.strictEqual(k("ArrowDown", "ArrowDown"), "tiltDown");
   assert.strictEqual(k("ArrowLeft", "ArrowLeft"), "ccw");
@@ -103,14 +103,35 @@ test("overhead keys: W A S D move north, west, south, east; the arrows tilt and 
   assert.strictEqual(k("d", "KeyD", { metaKey: true }), null);
 });
 
-test("overhead keys: a compass move goes the same way on the ground whichever way the camera faces", async () => {
-  const { compassStep } = await import(CORE);
-  // +x is east, +z is south
-  assert.deepStrictEqual(compassStep("north", 10), [0, -10]);
-  assert.deepStrictEqual(compassStep("south", 10), [0, 10]);
-  assert.deepStrictEqual(compassStep("east", 10), [10, 0]);
-  assert.deepStrictEqual(compassStep("west", 10), [-10, 0]);
-  assert.strictEqual(compassStep("cw", 10), null);
+// The owner, 2026-12-29: W A S D follow the camera. Facing south, the compass moves they made
+// before ran backwards on screen.
+test("overhead keys: a move follows the way the camera faces: forward, back, left and right on screen, facing north, east, south and west", async () => {
+  const { moveStep, lookDir, MOVE_ACTIONS } = await import(CORE);
+  const E = [10, 0], W = [-10, 0], N = [0, -10], S = [0, 10]; // +x is east, +z is south
+  // yaw turns anticlockwise from north: 0 north, -pi/2 east, pi south, pi/2 west
+  const facing = [
+    ["north", 0, { forward: N, back: S, right: E, left: W }],
+    ["east", -Math.PI / 2, { forward: E, back: W, right: S, left: N }],
+    ["south", Math.PI, { forward: S, back: N, right: W, left: E }],
+    ["west", Math.PI / 2, { forward: W, back: E, right: N, left: S }],
+  ];
+  for (const [name, yaw, want] of facing) {
+    for (const action of MOVE_ACTIONS) {
+      const got = moveStep(action, yaw, 10);
+      assert.ok(near(got[0], want[action][0]) && near(got[1], want[action][1]), `facing ${name}, ${action}: ${got} for ${want[action]}`);
+    }
+  }
+  // at any heading: forward is the way the camera looks (on the ground), right is a quarter turn clockwise from it
+  for (const yaw of [0.3, 1.1, 2.5, -2.2, 7.9]) {
+    const d = lookDir(yaw, 0.6);
+    const g = Math.hypot(d[0], d[2]);
+    const f = moveStep("forward", yaw, 10), r = moveStep("right", yaw, 10), b = moveStep("back", yaw, 10), l = moveStep("left", yaw, 10);
+    assert.ok(near(f[0], (10 * d[0]) / g) && near(f[1], (10 * d[2]) / g), `forward at yaw ${yaw}`);
+    assert.ok(near(r[0], -f[1]) && near(r[1], f[0]), `right at yaw ${yaw}`);
+    assert.ok(near(b[0], -f[0]) && near(b[1], -f[1]) && near(l[0], -r[0]) && near(l[1], -r[1]), `back and left at yaw ${yaw}`);
+  }
+  assert.strictEqual(moveStep("cw", 0, 10), null);
+  assert.strictEqual(moveStep("north", 0, 10), null, "the old compass names move nothing");
 });
 
 // ---- the heading strip and the pitch scale (owner, 2026-11-21) ----

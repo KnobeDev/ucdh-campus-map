@@ -441,26 +441,30 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     // A drag is not a click: no place opened under the pointer (SC 2.5.2).
     assert.strictEqual(await page.locator("#info").isHidden(), true, "dragging opened nothing");
 
-    // W A S D move the camera due north, west, south, east, whichever way it faces; the arrows
+    // W A S D move the camera forward, left, back and right, the way it faces; the arrows
     // tilt and turn it where it is; the wheel still zooms; Shift+drag looks around.
     const same = (p, q, eps = 1e-6) => p.every((v, i) => Math.abs(v - q[i]) < eps);
     const moved = (from, to) => [to.cam[0] - from.cam[0], to.cam[1] - from.cam[1], to.cam[2] - from.cam[2]];
     await centre();
     const c0 = await state();
-    await page.keyboard.press("ArrowLeft"); // turn first, so "north" can't just mean "away"
+    await page.keyboard.press("ArrowLeft"); // turn first, so "forward" can't just mean "north"
     await page.keyboard.press("ArrowLeft");
     const afterTurn = await state();
     assert.ok(same(afterTurn.cam, c0.cam), `an arrow turns the camera where it is: ${c0.cam} -> ${afterTurn.cam}`);
     assert.ok(Math.hypot(afterTurn.x - c0.x, afterTurn.z - c0.z) > 30, "and the spot it looks at swings round");
     await page.keyboard.press("w");
     let d = moved(afterTurn, await state());
-    assert.ok(d[2] < -5 && Math.abs(d[0]) < 1e-6 && Math.abs(d[1]) < 1e-6, `W moves due north (-z), not toward the camera's away: ${d}`);
+    const yawNow = await page.evaluate(() => window.__ucd3d.overhead.yaw);
+    const fwd = [-Math.sin(yawNow), -Math.cos(yawNow)], rgt = [Math.cos(yawNow), -Math.sin(yawNow)]; // on the ground (x east, z south)
+    const along = (v, u) => v[0] * u[0] + v[2] * u[1];
+    assert.ok(yawNow > 0.3, `it faces west of north now: ${yawNow}`);
+    assert.ok(along(d, fwd) > 5 && Math.abs(along(d, rgt)) < 1e-6 && Math.abs(d[1]) < 1e-6 && d[0] < -1, `W moves the way the camera faces, not due north: ${d}`);
     let from = await state(); await page.keyboard.press("s"); d = moved(from, await state());
-    assert.ok(d[2] > 5 && Math.abs(d[0]) < 1e-6, `S moves due south: ${d}`);
+    assert.ok(along(d, fwd) < -5 && Math.abs(along(d, rgt)) < 1e-6, `S moves back: ${d}`);
     from = await state(); await page.keyboard.press("d"); d = moved(from, await state());
-    assert.ok(d[0] > 5 && Math.abs(d[2]) < 1e-6, `D moves due east: ${d}`);
+    assert.ok(along(d, rgt) > 5 && Math.abs(along(d, fwd)) < 1e-6, `D moves to the camera's right: ${d}`);
     from = await state(); await page.keyboard.press("a"); d = moved(from, await state());
-    assert.ok(d[0] < -5 && Math.abs(d[2]) < 1e-6, `A moves due west: ${d}`);
+    assert.ok(along(d, rgt) < -5 && Math.abs(along(d, fwd)) < 1e-6, `A moves to its left: ${d}`);
     await centre();
     const flat = await state();
     const tiltOf = () => page.evaluate(() => window.__ucd3d.overhead.pitch);
@@ -603,15 +607,81 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
       el.dispatchEvent(new KeyboardEvent("keyup", { key: k, bubbles: true, cancelable: true }));
     }, key);
     await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(0, 0, 260); });
+    // a move as [metres forward, metres to the right] of the way the camera faces
+    const stepOf = (p, q) => {
+      const dx = q.cam[0] - p.cam[0], dz = q.cam[2] - p.cam[2];
+      return [-dx * Math.sin(p.yaw) - dz * Math.cos(p.yaw), dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw)];
+    };
     a = await state();
     await tap("w");
     b = await state();
-    assert.ok(Math.abs(b.cam[2] - a.cam[2] + 15.6) < 1e-6 && Math.abs(b.cam[0] - a.cam[0]) < 1e-9 && Math.abs(b.cam[1] - a.cam[1]) < 1e-9, `W: 15.6 m north: ${a.cam} -> ${b.cam}`);
+    let st = stepOf(a, b);
+    assert.ok(Math.abs(st[0] - 15.6) < 1e-6 && Math.abs(st[1]) < 1e-6 && Math.abs(b.cam[1] - a.cam[1]) < 1e-9, `W: 15.6 m forward: ${a.cam} -> ${b.cam}`);
     for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowUp");
     a = await state();
     await tap("d");
     b = await state();
-    assert.ok(Math.abs(b.cam[0] - a.cam[0] - 15.6) < 1e-6 && Math.abs(b.cam[2] - a.cam[2]) < 1e-9, `D, tilted toward the horizon: still 15.6 m east: ${a.cam} -> ${b.cam}`);
+    st = stepOf(a, b);
+    assert.ok(Math.abs(st[1] - 15.6) < 1e-6 && Math.abs(st[0]) < 1e-6, `D, tilted toward the horizon: still 15.6 m to the right: ${a.cam} -> ${b.cam}`);
+    // The owner, 2026-12-29: W A S D follow the camera. Facing north, east, south and west
+    // (a Shift+drag of pi / 0.005 px is a half turn), W goes up the screen, S down it, A to its
+    // left and D to its right: a tap, and a held key.
+    const E = [1, 0], Wd = [-1, 0], N = [0, -1], S = [0, 1];
+    const facings = [
+      ["north", 0, { w: N, s: S, d: E, a: Wd }], ["east", -Math.PI / 2, { w: E, s: Wd, d: S, a: N }],
+      ["south", Math.PI, { w: S, s: N, d: Wd, a: E }], ["west", Math.PI / 2, { w: Wd, s: E, d: N, a: S }],
+    ];
+    // Turn to a heading with a real Shift+drag (0.005 rad a pixel), in short drags that stay on the map.
+    const wrap = (r) => Math.atan2(Math.sin(r), Math.cos(r));
+    const face = async (yaw) => {
+      const cur = await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(0, 0, 260); return overhead.yaw; });
+      const px = Math.round(-wrap(yaw - cur) / 0.005);
+      const n = Math.max(1, Math.ceil(Math.abs(px) / 160));
+      await page.keyboard.down("Shift");
+      for (let i = 0; i < n; i++) {
+        const dx = Math.round((px * (i + 1)) / n) - Math.round((px * i) / n);
+        await page.mouse.move(730, 400); await page.mouse.down();
+        await page.mouse.move(730 + dx / 2, 400); await page.mouse.move(730 + dx, 400);
+        await page.mouse.up();
+      }
+      await page.keyboard.up("Shift");
+      await frames(2);
+      return page.evaluate(() => window.__ucd3d.overhead.yaw);
+    };
+    // where a ground point 30 m off shows on the screen, from the centre of the view
+    const onScreen = (ux, uz) => page.evaluate(([x, z]) => {
+      const { world, overhead } = window.__ucd3d;
+      const p = overhead.focus.clone(); p.x += 30 * x; p.z += 30 * z;
+      const q = overhead.focus.clone().project(world.camera); p.project(world.camera);
+      return [p.x - q.x, p.y - q.y]; // right and up are positive
+    }, [ux, uz]);
+    for (const [name, yaw, want] of facings) {
+      const got = await face(yaw);
+      assert.ok(Math.abs(wrap(got - yaw)) < 0.006, `facing ${name}, to a pixel of the drag: ${got}`);
+      assert.match(await page.locator("#gauge-text").textContent(), new RegExp(`^Facing ${name},`), "the gauge agrees");
+      const fwd = [-Math.sin(got), -Math.cos(got)], rgt = [Math.cos(got), -Math.sin(got)];
+      for (const [key, [cx, cz]] of Object.entries(want)) {
+        // the exact way for this heading, within a pixel's turn of the compass point
+        const [ux, uz] = { w: fwd, s: [-fwd[0], -fwd[1]], d: rgt, a: [-rgt[0], -rgt[1]] }[key];
+        assert.ok(ux * cx + uz * cz > 0.9999, `facing ${name}, ${key} is ${["north", "south", "east", "west"][[N, S, E, Wd].findIndex((u) => u[0] === cx && u[1] === cz)]} on the ground`);
+        const sc = await onScreen(ux, uz);
+        const ws = { w: [0, 1], s: [0, -1], d: [1, 0], a: [-1, 0] }[key];
+        assert.ok(sc[0] * ws[0] + sc[1] * ws[1] > 0.02 && Math.abs(sc[0] * ws[1] - sc[1] * ws[0]) < 1e-6, `facing ${name}, ${key} is ${{ w: "up", s: "down", d: "right", a: "left" }[key]} on the screen: ${sc}`);
+        a = await state();
+        await tap(key);
+        b = await state();
+        assert.ok(Math.abs(b.cam[0] - a.cam[0] - 15.6 * ux) < 1e-5 && Math.abs(b.cam[2] - a.cam[2] - 15.6 * uz) < 1e-5 && Math.abs(b.cam[1] - a.cam[1]) < 1e-9, `facing ${name}, ${key} tapped: ${a.cam} -> ${b.cam}`);
+        a = await state();
+        await page.keyboard.down(key);
+        await frames(12);
+        await page.keyboard.up(key);
+        b = await state();
+        const went = (b.cam[0] - a.cam[0]) * ux + (b.cam[2] - a.cam[2]) * uz, across = (b.cam[0] - a.cam[0]) * uz - (b.cam[2] - a.cam[2]) * ux;
+        assert.ok(went > 20 && Math.abs(across) < 1e-5 && Math.abs(b.yaw - a.yaw) < 1e-9, `facing ${name}, ${key} held: ${went} m along, ${across} across`);
+        await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.lookAt(0, 0, 260); }); // back to the middle, heading kept
+      }
+    }
+    await face(0);
     // Zooming moves along the line of sight: the spot looked at stays, the heading and tilt too.
     await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(0, 0, 260); });
     a = await state();
@@ -650,14 +720,15 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     assert.ok(Math.abs(b.cam[1] - a.cam[1] * 1.25) < 1e-6, "Zoom out still climbs, however far the view looks");
     assert.match(await page.locator("#status").textContent(), /^Zoomed out, \d+ metres away\.$/);
     // Moving at that tilt is held by a point a little ahead of the camera, not by the far spot:
-    // W still goes north from the middle of the campus.
+    // W still goes forward (north here, to a pixel's turn) from the middle of the campus.
     await page.locator("#scene").focus();
     await page.evaluate(() => { const { overhead } = window.__ucd3d; overhead.setPitch(Math.PI / 4); overhead.lookAt(0, 0, 260); overhead.setPitch(0.15); });
     a = await state();
     assert.ok(a.spot[1] < -900, `the spot looked at is off the campus to the north: ${a.spot}`);
     await tap("w");
     b = await state();
-    assert.ok(Math.abs(b.cam[2] - a.cam[2] + 15.6) < 1e-6, `and W still moves 15.6 m north: ${a.cam} -> ${b.cam}`);
+    st = stepOf(a, b);
+    assert.ok(Math.abs(st[0] - 15.6) < 1e-6 && Math.abs(st[1]) < 1e-6 && b.cam[2] < a.cam[2] - 15.5, `and W still moves 15.6 m forward: ${a.cam} -> ${b.cam}`);
 
     // The inset map is centred on the camera in this view, so it holds still through a turn,
     // and its click still looks at the spot clicked.
@@ -744,9 +815,10 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     await page.locator("#view-btn").click();
     const over = await read();
     assert.match(over.label, /overhead view/i);
-    assert.match(over.label, /W, A, S and D move the map north, west, south and east/);
+    assert.match(over.label, /W, A, S and D move the camera the way it faces: W forward, S back, A left and D right\./);
+    assert.doesNotMatch(over.label + over.hint, /north, west|N W S E/);
     assert.match(over.label, /arrow keys tilt and turn it/);
-    assert.match(over.hint, /W A S D move N W S E/);
+    assert.match(over.hint, /W A S D move forward, left, back, right/);
     assert.match(over.hint, /arrows tilt and turn/);
     await page.locator("#view-btn").click(); // now labelled "Walk"
     assert.strictEqual((await read()).label, walk.label, "back to the walking name");
@@ -1039,7 +1111,7 @@ test("the 3D page in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE t
     });
     assert.ok(Math.abs(((num(h.heading) - facing + 540) % 360) - 180) <= 0.5, `${h.heading} vs the camera's facing ${facing}`);
     assert.match(h.text, new RegExp(`heading ${num(h.heading)} degrees`));
-    // W moves the view north and keeps the heading.
+    // W moves the view forward and keeps the heading.
     await page.keyboard.press("w");
     const w = await read();
     assert.strictEqual(w.heading, h.heading, "W keeps the heading");

@@ -49,16 +49,17 @@ export function clampToBox(x, z, box, prev) {
   return [Math.min(Math.max(fx, box.minX), box.maxX), Math.min(Math.max(fz, box.minZ), box.maxZ)];
 }
 
-// The overhead view's keys. W A S D move the view due north, west, south, east on the ground,
-// whichever way the camera faces; the arrows tilt it (up looks up toward the horizon, down looks
+// The overhead view's keys. W A S D move the camera the way it faces: W forward, S back, A to
+// the screen's left and D to its right, at any heading (the owner, 2026-12-29; before that they
+// moved by compass, so facing south they ran backwards on screen); the arrows tilt it (up looks up toward the horizon, down looks
 // down at the ground: the owner, 2026-12-29) and turn it (left, right);
 // Q E turn, PgUp PgDn tilt and + − zoom as before. A key with Ctrl, Alt or Meta held is the
 // browser's or the system's (Ctrl+W closes the tab), never a move.
 const KEY_ACTIONS = {
-  w: "north", W: "north", KeyW: "north",
-  s: "south", S: "south", KeyS: "south",
-  a: "west", A: "west", KeyA: "west",
-  d: "east", D: "east", KeyD: "east",
+  w: "forward", W: "forward", KeyW: "forward",
+  s: "back", S: "back", KeyS: "back",
+  a: "left", A: "left", KeyA: "left",
+  d: "right", D: "right", KeyD: "right",
   ArrowUp: "tiltUp", ArrowDown: "tiltDown", ArrowLeft: "ccw", ArrowRight: "cw",
   PageUp: "tiltUp", PageDown: "tiltDown",
   q: "ccw", Q: "ccw", KeyQ: "ccw", e: "cw", E: "cw", KeyE: "cw",
@@ -76,12 +77,19 @@ export function keyAction(e) {
   return (Object.hasOwn(KEY_ACTIONS, e.key) && KEY_ACTIONS[e.key]) || (Object.hasOwn(KEY_ACTIONS, e.code) && KEY_ACTIONS[e.code]) || null;
 }
 
-/** A compass move of `step` metres as a move on the ground (+x east, +z south), or null. */
-export function compassStep(action, step) {
-  if (action === "north") return [0, -step];
-  if (action === "south") return [0, step];
-  if (action === "east") return [step, 0];
-  if (action === "west") return [-step, 0];
+/** The four moves, in the order a held key is applied. */
+export const MOVE_ACTIONS = ["forward", "back", "right", "left"];
+
+/**
+ * A move of `step` metres by a camera at heading `yaw`, as a move on the ground (+x east,
+ * +z south): forward is the way it faces, right is the screen's right. Null for any other action.
+ * @returns {[number, number] | null} [dx, dz]
+ */
+export function moveStep(action, yaw, step) {
+  if (action === "forward") return panToWorld(yaw, 0, step);
+  if (action === "back") return panToWorld(yaw, 0, -step);
+  if (action === "right") return panToWorld(yaw, step, 0);
+  if (action === "left") return panToWorld(yaw, -step, 0);
   return null;
 }
 
