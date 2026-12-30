@@ -22,8 +22,10 @@ const jsonResponse = (value, status = 200) => ({ ok: status >= 200 && status < 3
 test("app-config: the committed file is the local build, exactly", async () => {
   const { parseAppConfig, LOCAL_DEFAULTS } = await import(CONFIG);
   const committed = JSON.parse(fs.readFileSync(path.join(ROOT, "3d", "app-config.json"), "utf8"));
-  assert.deepStrictEqual(committed, { ...LOCAL_DEFAULTS });
+  // the optional key (editsUrl) is left out of the committed file: there is no one to ask locally
+  assert.deepStrictEqual({ ...committed, editsUrl: null }, { ...LOCAL_DEFAULTS });
   const { config, problem } = parseAppConfig(committed);
+  assert.strictEqual(config.editsUrl, null);
   assert.strictEqual(problem, null);
   assert.strictEqual(config.mode, "local");
   assert.strictEqual(config.sessions, true);
@@ -33,7 +35,21 @@ test("app-config: the site's file is accepted, and names a same-origin entitleme
   const { parseAppConfig } = await import(CONFIG);
   const { config, problem } = parseAppConfig(SITE_FILE);
   assert.strictEqual(problem, null);
-  assert.deepStrictEqual({ ...config }, { ...SITE_FILE, voice: "device" });
+  assert.deepStrictEqual({ ...config }, { ...SITE_FILE, editsUrl: null, voice: "device" });
+});
+
+test("app-config: where to ask for published edits is optional, and must be a same-origin path", async () => {
+  const { parseAppConfig, SITE_SAFE } = await import(CONFIG);
+  const withEdits = parseAppConfig({ ...SITE_FILE, editsUrl: "/health-campus/api/edits" });
+  assert.strictEqual(withEdits.problem, null);
+  assert.strictEqual(withEdits.config.editsUrl, "/health-campus/api/edits");
+  assert.strictEqual(parseAppConfig({ ...SITE_FILE, editsUrl: null }).config.editsUrl, null);
+  assert.strictEqual(parseAppConfig(SITE_FILE).config.editsUrl, null, "a file written before the key existed is still valid");
+  for (const editsUrl of ["https://example.com/api/edits", "//example.com/x", "/a/../b", "/a%2fb", "/a?b=1", "", 5, true, {}, "/" + "a".repeat(200)]) {
+    const { config, problem } = parseAppConfig({ ...SITE_FILE, editsUrl });
+    assert.match(String(problem), /editsUrl/, JSON.stringify(editsUrl));
+    assert.deepStrictEqual({ ...config }, { ...SITE_SAFE, voice: "device" }, "anything wrong with the file is the site-safe set, whole");
+  }
 });
 
 test("app-config: anything wrong with the file is the site-safe set", async () => {
@@ -85,12 +101,16 @@ test("app-config: a file that cannot be read is the site-safe set, never the loc
 
 test("map-mode: only a local config is local; everything else is the site map", () => {
   const local = MapMode.modeFrom({ mode: "local", sessions: true, admin: false, entitlementUrl: null });
-  assert.deepStrictEqual({ ...local }, { name: "local", site: false, editor: true, storedEdits: true, drawnBasemap: false, floorPlans: true });
+  assert.deepStrictEqual({ ...local }, { name: "local", site: false, editor: true, storedEdits: true, drawnBasemap: false, floorPlans: true, editsUrl: null });
   for (const config of [null, undefined, {}, SITE_FILE, { mode: "LOCAL" }, { mode: "site", sessions: true }]) {
     assert.deepStrictEqual({ ...MapMode.modeFrom(config) },
-      { name: "site", site: true, editor: false, storedEdits: false, drawnBasemap: true, floorPlans: false }, JSON.stringify(config));
+      { name: "site", site: true, editor: false, storedEdits: false, drawnBasemap: true, floorPlans: false, editsUrl: null }, JSON.stringify(config));
   }
   assert.ok(Object.isFrozen(local));
+  // where to ask for published edits is carried from the same file, for either build
+  assert.strictEqual(MapMode.modeFrom({ ...SITE_FILE, editsUrl: "/health-campus/api/edits" }).editsUrl, "/health-campus/api/edits");
+  assert.strictEqual(MapMode.modeFrom({ mode: "local", editsUrl: "/api/edits" }).editsUrl, "/api/edits");
+  assert.strictEqual(MapMode.modeFrom({ ...SITE_FILE, editsUrl: 5 }).editsUrl, null);
 });
 
 /** A window whose localStorage counts every touch, and throws if `forbidden`. */

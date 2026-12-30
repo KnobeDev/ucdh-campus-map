@@ -22,18 +22,24 @@
 // it is kept so a site file that sets it true is still refused. `voice` is not a key: it
 // follows the mode (the site build ships without Piper). entitlementUrl is where a later
 // build asks whether a visit includes members' extras: null means there is no one to ask.
+//
+// `editsUrl` is a fifth key and the only optional one: where the maps ask for the closures and
+// events an admin has published on the site (campus-edits-loader.js). Left out or null, there
+// is no one to ask and the maps show their release's own data. It is optional so that a file
+// written before the key existed, and the other campus map's file, stay valid.
 
 // What the committed app-config.json says (tools/test/site-mode.test.js pins the two together).
 // Only the file can give it: no failure falls back to it.
-export const LOCAL_DEFAULTS = Object.freeze({ mode: "local", sessions: true, admin: false, entitlementUrl: null });
-export const SITE_SAFE = Object.freeze({ mode: "site", sessions: false, admin: false, entitlementUrl: null });
+export const LOCAL_DEFAULTS = Object.freeze({ mode: "local", sessions: true, admin: false, entitlementUrl: null, editsUrl: null });
+export const SITE_SAFE = Object.freeze({ mode: "site", sessions: false, admin: false, entitlementUrl: null, editsUrl: null });
 
 const KEYS = ["mode", "sessions", "admin", "entitlementUrl"];
+const OPTIONAL_KEYS = ["editsUrl"];
 // A same-origin, root-relative path of plain segments: no scheme, no host ("//x"), no
 // backslash, no percent-encoding and no "." / ".." segment that could walk it somewhere else.
 const SAME_ORIGIN_PATH = /^(?:\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+\/?$/;
 
-/** The resolved config the app runs on: the four file keys plus the derived voice. */
+/** The resolved config the app runs on: the file's keys plus the derived voice. */
 function resolved(base) {
   return Object.freeze({ ...base, voice: base.mode === "site" ? "device" : "piper" });
 }
@@ -44,7 +50,7 @@ export function parseAppConfig(value) {
   const fail = (problem) => ({ config: resolved(SITE_SAFE), problem });
   if (!value || typeof value !== "object" || Array.isArray(value)) return fail("not a JSON object");
   const keys = Object.keys(value);
-  const extra = keys.filter((k) => !KEYS.includes(k));
+  const extra = keys.filter((k) => !KEYS.includes(k) && !OPTIONAL_KEYS.includes(k));
   if (extra.length) return fail(`unknown key ${extra.join(", ")}`);
   const missing = KEYS.filter((k) => !keys.includes(k));
   if (missing.length) return fail(`missing key ${missing.join(", ")}`);
@@ -56,7 +62,11 @@ export function parseAppConfig(value) {
       || !SAME_ORIGIN_PATH.test(entitlementUrl))) {
     return fail("entitlementUrl must be null or a same-origin path like /health-campus/api/entitlement");
   }
-  return { config: resolved({ mode, sessions, admin, entitlementUrl }), problem: null };
+  const editsUrl = value.editsUrl === undefined ? null : value.editsUrl;
+  if (editsUrl !== null && (typeof editsUrl !== "string" || editsUrl.length > 200 || !SAME_ORIGIN_PATH.test(editsUrl))) {
+    return fail("editsUrl must be left out, null or a same-origin path like /health-campus/api/edits");
+  }
+  return { config: resolved({ mode, sessions, admin, entitlementUrl, editsUrl }), problem: null };
 }
 
 const LOAD_WITHIN_MS = 5000;

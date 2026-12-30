@@ -129,6 +129,16 @@
      ancestor removes it from the accessibility tree, and a mutation made
      while hidden is never announced, even after the ancestor is shown. -->
 <p id="status" role="status" class="sr-only"></p>
+<!-- Shown when the site has newer closures than this open map (edits.js). Nothing changes by
+     itself: the visitor reloads when they choose, or puts the notice away. Its words are also
+     written to #status once, so it is announced without moving focus. -->
+<section id="map-changed" hidden aria-labelledby="map-changed-text">
+  <p id="map-changed-text"></p>
+  <div class="map-changed-actions">
+    <button id="map-changed-reload" type="button">Reload map</button>
+    <button id="map-changed-later" type="button" class="hud-link-btn">Not now</button>
+  </div>
+</section>
 <!-- Captions (captions.js): what the voice is saying, as it says it; with the voice
      off, the announcement it would have made. aria-hidden because the same text
      already reaches assistive technology through #status above. -->
@@ -180,6 +190,10 @@
       <h2 id="info-title"></h2>
       <p id="info-meta" class="hud-hint"></p>
       <ul id="info-depts" class="info-depts"></ul>
+      <div id="info-events-wrap" hidden>
+        <h3 id="info-events-title" class="info-sub">Events here</h3>
+        <ul id="info-events" class="info-depts" aria-labelledby="info-events-title"></ul>
+      </div>
       <div class="hud-buttons">
         <button id="info-guide" type="button"><span class="btn-ico" aria-hidden="true">🧭</span><span class="btn-txt">Guide me here</span></button>
         <a id="info-maps" class="hud-link" target="_blank" rel="noopener">Open in Maps<span class="sr-only"> (opens in a new tab)</span></a>
@@ -200,10 +214,22 @@
         <summary>Active construction</summary>
         <ul id="construction-items"></ul>
       </details>
+      <!-- Closures that have a start date still to come: listed with the day they start.
+           They are not fenced yet and directions are not changed by them. -->
+      <details id="upcoming-list" hidden>
+        <summary>Construction starting later</summary>
+        <ul id="upcoming-items"></ul>
+      </details>
       <label class="wf-check"><input type="checkbox" id="layer-shuttle"> Shuttle stops</label>
       <label class="wf-check"><input type="checkbox" id="layer-bus"> Bus stops</label>
       <label class="wf-check"><input type="checkbox" id="layer-pois"> Points of interest</label>
     </fieldset>
+
+    <!-- Events an admin has published for a place: what, where and when, as text. -->
+    <section id="events" hidden aria-labelledby="events-title">
+      <h2 id="events-title">Events</h2>
+      <ul id="event-items" class="info-depts"></ul>
+    </section>
 
     <section id="wayfind" aria-labelledby="wayfind-title">
       <h2 id="wayfind-title">Wayfinding</h2>
@@ -271,6 +297,8 @@
 </dialog>
 
 <script src="boot-guard.js?v=8"></script>
-<script type="module" src="main.js?v=62"></script>
+<script src="../campus-edits.js?v=1"></script>
+<script src="../campus-edits-loader.js?v=1"></script>
+<script type="module" src="main.js?v=63"></script>
 </body>
 </html>

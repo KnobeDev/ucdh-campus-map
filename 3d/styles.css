@@ -255,9 +255,29 @@ main { position: fixed; inset: 0; }
 .hud-link-btn { background: none; border: 2px solid transparent; color: var(--link); text-decoration: underline; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; padding: 0.3rem 0.5rem; }
 .hud-link-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #info .hud-buttons { align-items: center; }
-#construction-list { margin: 0.2rem 0 0.4rem; font-size: 0.83rem; }
-#construction-list summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
-#construction-list summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+#construction-list, #upcoming-list { margin: 0.2rem 0 0.4rem; font-size: 0.83rem; }
+#construction-list summary, #upcoming-list summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+#construction-list summary:focus-visible, #upcoming-list summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+#upcoming-items { margin: 0.2rem 0 0.3rem; padding-left: 1.1rem; }
+#events { margin: 0.9rem 0 0; }
+#events h2 { font-size: 0.95rem; margin: 0 0 0.3rem; }
+.info-sub { font-size: 0.85rem; margin: 0.5rem 0 0.2rem; }
+/* "The map has changed": across the top, above everything, put away with either button. */
+#map-changed {
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 60;
+  box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 0.9rem;
+  padding: 0.6rem 0.9rem; background: var(--panel-solid); color: var(--text);
+  border: 2px solid var(--accent); border-radius: 0.6rem; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+#map-changed p { margin: 0; font-weight: 600; line-height: 1.4; }
+.map-changed-actions { display: flex; align-items: center; gap: 0.6rem; }
+#map-changed button { min-height: 44px; }
+#map-changed-reload {
+  padding: 0.45rem 0.9rem; font: inherit; font-weight: 700; cursor: pointer;
+  background: var(--accent); color: var(--accent-text); border: 2px solid var(--accent); border-radius: 0.5rem;
+}
+#map-changed button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 #construction-items { margin: 0.2rem 0 0; padding-left: 1.1rem; line-height: 1.4; }
 
 /* --- session lobby ------------------------------------------------------- */

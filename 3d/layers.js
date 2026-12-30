@@ -12,7 +12,7 @@ import * as THREE from "./lib/three.module.js";
 import { mergeGeometries } from "./lib/BufferGeometryUtils.js";
 import { flatPatch } from "./geometry.js?v=7";
 import { labelSprite } from "./labels.js?v=6";
-import { isZoneActive } from "./route-core.js?v=5";
+import { isZoneActive, isZoneUpcoming } from "./route-core.js?v=6";
 import { pointInPolygon } from "./buildings.js?v=15";
 import { cautionText, labelHeightFor, labelAnchors, signHeightAt, signHeightCap } from "./caution-core.js?v=3";
 import { hazardMaterial, cautionSprite } from "./caution.js?v=1";
@@ -101,6 +101,8 @@ export function buildConstruction(world, zones, today) {
   const group = new THREE.Group();
   world.scene.add(group);
   const active = zones.filter((z) => z.ring.length >= 3 && isZoneActive(z, today));
+  // not started yet: listed with its first day (main.js), never fenced and never in a route's way
+  const upcoming = zones.filter((z) => z.ring.length >= 3 && isZoneUpcoming(z, today));
   const fenceMat = new THREE.MeshLambertMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
   const coverMat = hazardMaterial();
   const postMat = new THREE.MeshLambertMaterial({ color: 0xffb000 });
@@ -137,6 +139,7 @@ export function buildConstruction(world, zones, today) {
   }
   return {
     active,
+    upcoming,
     group,
     /** Hides the signs only — the fence is a wall and the striped cover is the hazard; both stay. */
     setVisible: (v) => { labels.visible = v; },

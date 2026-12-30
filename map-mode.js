@@ -25,7 +25,7 @@
 })(typeof window !== "undefined" ? window : this, function () {
   "use strict";
 
-  var PARSER = "3d/app-config.js?v=1";
+  var PARSER = "3d/app-config.js?v=2";
   var DECIDE_WITHIN_MS = 10000; // a config that never arrives is a config that failed: the site map
 
   /** The 2D map's switches for a resolved app config. Anything but a local config is the site. */
@@ -38,6 +38,8 @@
       storedEdits: local,   // edits, backups, the dirty count and route pins in the browser's storage
       drawnBasemap: !local, // the campus drawn from data; local keeps the picture it edits against
       floorPlans: local,    // the floor-plan panel, drawn over the official floor diagram: never on the site
+      // where the published closures and events are asked for (campus-edits-loader.js), or null: no one to ask
+      editsUrl: config && typeof config.editsUrl === "string" ? config.editsUrl : null,
     });
   }
   var SITE = modeFrom(null);

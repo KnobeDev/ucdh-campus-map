@@ -7,8 +7,9 @@
 // attached as a temporary node for the query.
 //
 // Construction zones are cut exactly as the 2D router cuts them: a zone is
-// active until its endDate has passed (edit-store.jsx), and any edge that
-// touches an active zone is removed.
+// in force from its startDate to its endDate, both included (campus-edits.js
+// closureState: one rule for both maps), and any edge that touches a zone in
+// force is removed.
 import { campusToday } from "./caution-core.js?v=3";
 import { drumRing } from "./design-core.js?v=4";
 import { lineLength, pointAlong } from "./polyline-core.js?v=1";
@@ -54,9 +55,18 @@ const SWITCH_TRIES = 3; // ... of this many at most
 const key = (x, z) => `${Math.round(x * 100)},${Math.round(z * 100)}`;
 const ZONE_SAMPLE = 3; // metres between construction-zone probes along an edge
 
-/** A closure is in force until its last day is over on the campus's own calendar. */
+/**
+ * A closure is in force from its first day to its last, on the campus's own calendar. No start
+ * means already started; no end means until it is removed. One that has not started blocks
+ * nothing. The same rule as campus-edits.js closureState (a test holds the two together).
+ */
 export function isZoneActive(zone, today = campusToday()) {
-  return !zone.endDate || zone.endDate >= today;
+  return (!zone.endDate || zone.endDate >= today) && (!zone.startDate || zone.startDate <= today);
+}
+
+/** A closure that has not started yet: listed with the day it starts, and it blocks nothing. */
+export function isZoneUpcoming(zone, today = campusToday()) {
+  return !!zone.startDate && zone.startDate > today && (!zone.endDate || zone.endDate >= today);
 }
 
 function pointInRing(x, z, ring) {

@@ -9,12 +9,12 @@ import { initialTheme, savedTheme, deviceTheme, saveTheme } from "./theme.js?v=7
 import { buildHospital } from "./hospital.js?v=25";
 import { createPlayer } from "./player.js?v=29";
 import { createFloorPicker } from "./elevator-ui.js?v=9";
-import { buildRouteGraph, snapToGraph, obstacleRings } from "./route-core.js?v=5";
-import { createWayfinder } from "./wayfind.js?v=9";
+import { buildRouteGraph, snapToGraph, obstacleRings } from "./route-core.js?v=6";
+import { createWayfinder } from "./wayfind.js?v=10";
 import { createGuideSound } from "./guide-sound.js?v=2";
 import { headingAlong } from "./guide-core.js?v=2";
 import { roomDestinations, liftChoices, liftHint } from "./wayfind-core.js?v=3";
-import { buildConstruction, buildPointLayers, buildPlaceMarkers } from "./layers.js?v=16";
+import { buildConstruction, buildPointLayers, buildPlaceMarkers } from "./layers.js?v=17";
 import { zoneListText } from "./caution-core.js?v=3";
 import { createSpeech } from "./speech.js?v=9";
 import { readingMs } from "./speech-core.js?v=3";
@@ -23,8 +23,9 @@ import { createSonar } from "./sonar.js?v=8";
 import { createPicking, enuToLonLat, mapsUrl } from "./picking.js?v=13";
 import { createSession } from "./session.js?v=4";
 import { createMinimap } from "./minimap.js?v=12";
-import { loadAppConfig } from "./app-config.js?v=1";
+import { loadAppConfig } from "./app-config.js?v=2";
 import { checkFun } from "./entitlement.js?v=1";
+import { loadEdits, withEdits, showing, watchEdits, eventsToList, eventText, words } from "./edits.js?v=1";
 import { initialPanelOpen, prefs } from "./minimap-core.js?v=2";
 import { wireTouch } from "./touch-controls.js?v=1";
 import { wireVr } from "./vr.js?v=6";
@@ -286,7 +287,48 @@ function showInfo(d, data) {
   $("info-maps").href = mapsUrl(lat, lon, d.name);
   infoDest = { kind: "building", name: d.name, x: center.x, z: center.z, radius: 12 };
   $("info-guide").hidden = !d.building;
+  showInfoEvents(d.building, data);
   card.hidden = false;
+}
+
+/** The published events, as a list in the panel: what, where and when. Hidden when there are none. */
+function wireEvents(data) {
+  const list = eventsToList(data.events);
+  const ul = $("event-items");
+  ul.replaceChildren();
+  for (const e of list) {
+    const li = document.createElement("li");
+    li.textContent = eventText(e, data); // text only: a title is never read as markup
+    ul.append(li);
+  }
+  $("events").hidden = list.length === 0;
+  return list.length;
+}
+
+/** The events at one building, on its card. */
+function showInfoEvents(building, data) {
+  const here = building ? eventsToList(data.events).filter((e) => e.place === building.code) : [];
+  const ul = $("info-events");
+  ul.replaceChildren();
+  for (const e of here) {
+    const li = document.createElement("li");
+    li.textContent = eventText(e, { ...data, buildings: [], points: {} }); // the card already names the place
+    ul.append(li);
+  }
+  $("info-events-wrap").hidden = here.length === 0;
+}
+
+/**
+ * The site has newer closures than this open map. Nothing is changed: the visitor is told
+ * once, without focus moving and without cutting the voice off, and reloads when they choose.
+ */
+function offerReload(wayfinder) {
+  const w = words();
+  const text = w.changed + (wayfinder?.active ? ` ${w.route}` : "");
+  $("map-changed-text").textContent = text;
+  $("map-changed-reload").textContent = w.reload;
+  $("map-changed").hidden = false;
+  say(`${text} The ${w.reload} button is at the top of the page.`, { interrupt: false, speak: false });
 }
 
 /** Layer toggles mirror the 2D map's: construction on by default, the rest off. */
@@ -305,6 +347,15 @@ function wireLayers(construction, pointLayers) {
     li.textContent = zoneListText(z);
     ul.append(li);
   }
+  // Closures still to start: by name, with the day they start. Nothing fences them yet.
+  const later = $("upcoming-items");
+  later.replaceChildren();
+  for (const z of construction.upcoming) {
+    const li = document.createElement("li");
+    li.textContent = `${z.name} — ${globalThis.CampusEdits ? globalThis.CampusEdits.datesText(z) : `starts on ${z.startDate}`}. Directions are not changed until then.`;
+    later.append(li);
+  }
+  $("upcoming-list").hidden = construction.upcoming.length === 0;
   if (!construction.active.length) {
     const li = document.createElement("li");
     li.textContent = "No active construction zones.";
@@ -493,7 +544,12 @@ async function boot() {
   const dataRequest = config.mode === "site" ? [dataFile, { cache: "no-cache" }] : [`${dataFile}?t=${Date.now()}`];
   const res = await fetch(...dataRequest);
   if (!res.ok) throw new Error(`${dataFile}: HTTP ${res.status}`);
-  const data = await res.json();
+  // What the release ships, then what an admin has published on the site since (edits.js):
+  // combined here, before anything is built, so buildings, fences, lists and routes all agree.
+  // The request has its own short limit and every failure is an answer: the map always opens.
+  const released = await res.json();
+  const edits = await loadEdits(config, released);
+  const data = withEdits(released, edits);
   await lobbyDone;
 
   const canvas = $("scene");
@@ -510,6 +566,7 @@ async function boot() {
   const pointLayers = buildPointLayers(world, data.points, data.osmBusStops, data.poiTypes);
   const placeMarkers = buildPlaceMarkers(world, data.buildings); // the site's data: buildings with no outline
   wireLayers(construction, pointLayers);
+  wireEvents(data);
   const door = hospital.entrances[0];
   const player = createPlayer(world, index, hospital, { x: door.x, z: door.z + 28, yaw: 0 }, construction.zoneAt);
   setTheme(world, initialTheme(themeStore));
@@ -572,6 +629,8 @@ async function boot() {
   const shells = data.buildings.reduce((n, b) => n + b.footprints.length, 0);
   const named = data.buildings.filter((b) => b.footprints.some((f) => f.geomSource === "osm")).length;
   const zones = construction.active.length;
+  const later = construction.upcoming.length;
+  const eventCount = eventsToList(data.events).length;
   // Live region only: nothing starts talking before the user has done anything (SC 1.4.2).
   // With the voice on, a screen-reader user learns here that it exists and how to silence it.
   const loaded = placeMarkers.count
@@ -581,11 +640,19 @@ async function boot() {
       `${data.context.length} neighbourhood buildings and ${data.paths.length} paths. `;
   say(loaded +
     (zones ? `Caution: ${zones} active construction site${zones === 1 ? "" : "s"}, each listed under Layers with how long it lasts; routes avoid them. ` : "") +
+    (later ? `${later} more construction site${later === 1 ? " starts" : "s start"} later, listed under Layers with the day. ` : "") +
+    (eventCount ? `${eventCount} event${eventCount === 1 ? " is" : "s are"} listed under Events. ` : "") +
+    (edits.status === "failed" ? `${words().failed} ` : "") +
     (speech.enabled && speech.supported ? "The voice reads buildings aloud when you ask what's ahead or send a sonar pulse; the Voice button turns it off." : ""),
     { speak: false });
+  // An open map never changes by itself. When the site has a newer version, or a dated closure
+  // starts or ends, the visitor is offered a reload (SC 2.2.2: they stay in control).
+  $("map-changed-reload").addEventListener("click", () => location.reload());
+  $("map-changed-later").addEventListener("click", () => { $("map-changed").hidden = true; canvas.focus(); });
+  const editsWatch = watchEdits(config, released, showing(edits, data), () => offerReload(wayfinder));
   // A handle for devtools and the owner's own tests: the local build only.
   if (config.mode === "local") {
-    window.__ucd3d = { world, index, data, overhead, gauges, player, hospital, walker, wayfinder, guideSound, wayfindingWiring, graph, sonar, picking, speech, captions, session, minimap, construction, config, joystick, vr };
+    window.__ucd3d = { world, index, data, overhead, gauges, player, hospital, walker, wayfinder, guideSound, wayfindingWiring, graph, sonar, picking, speech, captions, session, minimap, construction, config, joystick, vr, edits, editsWatch };
   }
   // Members' extras (3d/fun/): loaded only after the server said yes, and never needed to
   // find your way. A file the server will not send, or a module that fails, changes nothing.
