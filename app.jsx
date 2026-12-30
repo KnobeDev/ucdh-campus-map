@@ -225,8 +225,10 @@ function loadMessage(notices) {
 
 // The map's own notices (site map): what loaded, in a live region; a plain warning when the
 // latest closures could not be loaded; and, when the site has something newer than this open
-// map, an offer to reload. Nothing here moves focus, and the map never changes by itself: the
-// visitor reloads when they choose (SC 2.2.2).
+// map, an offer to reload. The map never changes by itself: the visitor reloads when they choose
+// (SC 2.2.2). Focus moves only when a notice is put away by its own button (then to the map's
+// region) or when the reload notice takes the place of the warning that had it (then to that
+// notice): never to nothing.
 function MapNotices({ routeShowing }) {
   const notices = window.MAP_NOTICES;
   // What the live region says. Each message is said once: putting a notice away says so and
@@ -234,6 +236,9 @@ function MapNotices({ routeShowing }) {
   const [said, setSaid] = useS("");
   const [changed, setChanged] = useS(false);
   const [warningOpen, setWarningOpen] = useS(true);
+  const warningEl = React.useRef(null);
+  const changedEl = React.useRef(null);
+  const hadFocus = React.useRef(false);
   const route = React.useRef(routeShowing);
   route.current = routeShowing;
   // The live region is on the page, empty, before its text arrives: that is what gets it read.
@@ -246,11 +251,18 @@ function MapNotices({ routeShowing }) {
     if (!notices || !notices.watch) return undefined;
     const watching = notices.watch(() => {
       const w = notices.words;
+      hadFocus.current = !!warningEl.current?.contains(document.activeElement);
       setChanged(true);
       setSaid(`${w.changed}${route.current ? ` ${w.route}` : ""} The ${w.reload} button is above the map, at the top of the page.`);
     });
     return () => { if (watching) watching.stop(); };
   }, []);
+  // The warning went, with the button that had focus: the notice that replaced it takes focus.
+  // The notice itself, not its first button, so a key meant for "Close" cannot reload the map.
+  React.useLayoutEffect(() => {
+    if (changed && hadFocus.current) changedEl.current?.focus();
+    hadFocus.current = false;
+  }, [changed]);
   if (!notices) return null;
   const w = notices.words;
   const changedText = w.changed + (routeShowing ? ` ${w.route}` : "");
@@ -265,7 +277,7 @@ function MapNotices({ routeShowing }) {
     <div className="map-notices">
       <p className="sr-only" role="status">{said}</p>
       {notices.failed && warningOpen && !changed && (
-        <section className="map-notice map-notice-warning" aria-label="Map notice">
+        <section ref={warningEl} className="map-notice map-notice-warning" aria-label="Map notice">
           <p>{w.failed}</p>
           <div className="map-notice-actions">
             <button type="button" className="map-notice-plain" onClick={() => putAway(() => setWarningOpen(false))}>Close</button>
@@ -273,7 +285,7 @@ function MapNotices({ routeShowing }) {
         </section>
       )}
       {changed && (
-        <section className="map-notice" aria-label="Map notice">
+        <section ref={changedEl} tabIndex={-1} className="map-notice" aria-label="Map notice">
           <p>{changedText}</p>
           <div className="map-notice-actions">
             <button type="button" className="map-notice-go" onClick={() => window.location.reload()}>{w.reload}</button>

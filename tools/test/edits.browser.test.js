@@ -208,6 +208,56 @@ test("published edits in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODU
     });
   }
 
+  await t.test("2D: the reload notice replaces the warning while its Close button has focus: focus goes to the new notice, never to nothing", async () => {
+    answer = () => ({ status: 503, body: "down" });
+    const { page, problems } = await open2d();
+    await page.waitForFunction(() => /has loaded/.test(document.querySelector('p.sr-only[role="status"]')?.textContent || ""));
+    await page.locator(".map-notice-warning").getByRole("button", { name: "Close" }).focus();
+    answer = () => version(1);
+    await comeBack(page);
+    const reload = page.getByRole("button", { name: "Reload map" });
+    await reload.waitFor({ timeout: 10000 });
+    assert.deepStrictEqual(await page.evaluate(() => [document.activeElement.className, document.activeElement.getAttribute("aria-label")]), ["map-notice", "Map notice"]);
+    assert.notStrictEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), "none", "and it shows");
+    await page.keyboard.press("Enter"); // a key meant for Close
+    await page.waitForTimeout(200);
+    assert.strictEqual(await reload.count(), 1, "nothing reloaded");
+    await page.keyboard.press("Tab");
+    assert.strictEqual(await page.evaluate(() => document.activeElement.textContent), "Reload map");
+    await axeScan(page, "2D, the reload notice with focus");
+    assert.deepStrictEqual(problems, []);
+  });
+
+  await t.test("2D: directions to a place inside a closure say so, beside the route and aloud", async () => {
+    const plant = { ...DOC, closures: [{ ...DOC.closures[0], id: "cz_big11", name: "Yard work", ring: [[-100, -100], [30, -100], [30, 30], [-100, 30]] }] };
+    answer = () => version(1, plant);
+    const { page, problems } = await open2d();
+    await page.waitForFunction(() => typeof window.buildRoute === "function" && /has loaded/.test(document.querySelector('p.sr-only[role="status"]')?.textContent || ""));
+    // a car park and a building with a route between them, one of the two inside the closure
+    const [from, to] = await page.evaluate(() => {
+      const ids = (parking) => window.BUILDINGS.filter((b) => (b.cat === "parking") === parking).map((b) => `B_${b.code}`);
+      for (const a of ids(true)) for (const b of ids(false)) {
+        const r = a !== b && window.buildRoute(a, b);
+        if (r && r.closedEnds.length === 1 && r.closedEnds[0].endsWith(": Yard work.")) return [a, b].map((id) => window.BUILDINGS.find((x) => `B_${x.code}` === id).name);
+      }
+      return [];
+    });
+    assert.ok(from && to, "the closure takes in no building of the map: move the test's ring");
+    await page.getByRole("tab", { name: "Directions" }).click();
+    for (const [box, name] of [[/^From\b/, from], [/^To\b/, to]]) {
+      await page.getByRole("button", { name: box }).click();
+      await page.locator(".sb-route-option").filter({ hasText: name }).first().click();
+    }
+    await page.getByRole("button", { name: "Get directions" }).click();
+    const said = page.locator(".sb-route-closed p");
+    await said.waitFor({ timeout: 10000 });
+    const words = await said.textContent();
+    assert.match(words, /is inside a closed area: Yard work\.$/);
+    await page.waitForFunction((w) => [...document.querySelectorAll('[role="status"]')].some((el) => el.textContent.startsWith("Route found") && el.textContent.includes(w)), words);
+    await axeScan(page, "2D, a route into a closed area");
+    assert.deepStrictEqual(problems, []);
+  });
+
   await t.test("2D: edits switched off for the map (not found) is not a failure: nothing is said about it", async () => {
     answer = () => ({ status: 404, body: "Not found" });
     const { page, problems } = await open2d();

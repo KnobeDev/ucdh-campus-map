@@ -57,9 +57,11 @@
   // Control characters, and the marks that reorder or hide text (a name must read as it is stored).
   // Never in a name, a note or a title: control characters, every format character (the
   // direction overrides and marks, zero-width characters, the soft hyphen, tag characters), line
-  // and paragraph separators, lone surrogates, private-use and unassigned code points, and the
-  // letters that draw as blank space. What is stored is then what is seen and what is read out.
-  var UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\u115f\u1160\u2800\u3164\uffa0]/u;
+  // and paragraph separators, lone surrogates, private-use code points, the code points that are
+  // never characters, and the letters that draw as blank space. What is stored is then what is
+  // seen and what is read out. Not "unassigned" (Cn): that depends on how new the browser is, and
+  // an older one would refuse a whole document for a letter or an emoji the server knows.
+  var UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Noncharacter_Code_Point}\u115f\u1160\u2800\u3164\uffa0]/u;
   var SOME_TEXT = /[\p{L}\p{N}]/u; // a needed text has a letter or a digit in it
 
   var isObject = function (v) { return !!v && typeof v === "object" && !Array.isArray(v); };

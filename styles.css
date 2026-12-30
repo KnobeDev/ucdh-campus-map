@@ -90,6 +90,7 @@ body { display: flex; flex-direction: column; }
   border: 2px solid var(--uc-blue); border-radius: var(--radius); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 .map-notice-warning { border-color: #7A0019; }
+.map-notice:focus { outline: 3px solid var(--uc-gold); outline-offset: -3px; box-shadow: inset 0 0 0 5px var(--uc-blue); }
 .map-notice p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
 .map-notice-actions { display: flex; align-items: center; gap: 10px; }
 .map-notice button { min-height: 44px; padding: 8px 14px; font: inherit; font-size: 15px; font-weight: 700; border-radius: var(--radius); cursor: pointer; }
@@ -647,6 +648,16 @@ h2.sb-detail-name { margin: 0; } /* the card's heading; focus lands here when a 
 .sb-route-time { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
 .sb-route-dist { font-size: 12px; opacity: 0.85; margin-top: 4px; letter-spacing: 0.02em; }
 .sb-route-icon { font-size: 36px; opacity: 0.8; }
+/* An end of the route stands inside a closure (routing.jsx closedEnds). */
+.sb-route-closed {
+  margin-top: 8px; padding: 10px 12px;
+  background: #FFFFFF; color: #7A0019;
+  border: 2px solid #7A0019; border-radius: var(--radius);
+  font-size: 14px; font-weight: 600; line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sb-route-closed p { margin: 0; }
+.sb-route-closed p + p { margin-top: 6px; }
 
 .sb-steps {
   list-style: none;

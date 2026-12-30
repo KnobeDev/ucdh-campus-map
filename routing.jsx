@@ -496,6 +496,18 @@ function walkingGraph() {
 
 const TURN_DEGREES = 30; // a bend of less than this is straight on, not a step
 
+// The closures in force that an end of a route stands inside, one sentence for each such end.
+// Directions there still end (or start) with a line into the closed area, so the sidebar says it
+// in words, beside the route and in its announcement.
+function closedEndWords(node) {
+  const names = (window.CONSTRUCTION_ZONES || [])
+    .filter(z => z.points && z.points.length >= 3 && pointInPoly(node, z.points.map(([x, y]) => ({ x, y }))))
+    .map(z => z.name || "Construction");
+  if (!names.length) return [];
+  const place = node.building || node.shuttle || node.bus || node.poi;
+  return [`${place?.name || "This place"} is inside a closed area: ${names.join(", ")}.`];
+}
+
 function buildRoute(fromId, toId) {
   // Read user-pinned waypoints for this route, if any.
   const pins = (window.routePinStore?.get(fromId, toId)) || [];
@@ -561,7 +573,8 @@ function buildRoute(fromId, toId) {
   const totalFt = Math.round(totalDist * ftPerPx);
   const totalMin = Math.max(1, Math.round(totalFt / 270));
   steps.push({ icon: "end", text: `Arrive at ${eName}` });
-  return { points, distance: totalDist, totalFt, totalMin, steps, hasPins: pins.length > 0, pinCount: pins.length };
+  return { points, distance: totalDist, totalFt, totalMin, steps, hasPins: pins.length > 0, pinCount: pins.length,
+    closedEnds: [...new Set([sn, en].flatMap(closedEndWords))] };
 }
 
 window.buildRoute = buildRoute;

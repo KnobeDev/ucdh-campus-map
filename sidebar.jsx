@@ -204,7 +204,7 @@ function Sidebar({
     setRoute(r);
     setRouteMissing(!r);
     say(r
-      ? `Route found: about ${r.totalMin} minute${r.totalMin === 1 ? "" : "s"}, ${r.totalFt.toLocaleString()} feet, ${r.steps.length} steps`
+      ? `Route found: about ${r.totalMin} minute${r.totalMin === 1 ? "" : "s"}, ${r.totalFt.toLocaleString()} feet, ${r.steps.length} steps${r.closedEnds.length ? `. ${r.closedEnds.join(" ")}` : ""}`
       : "No walking route was found between these two places.");
   };
 
@@ -702,6 +702,11 @@ function Sidebar({
                 </div>
                 <div className="sb-route-icon" aria-hidden="true">🚶</div>
               </div>
+              {route.closedEnds.length > 0 && (
+                <div className="sb-route-closed">
+                  {route.closedEnds.map((s) => <p key={s}>{s}</p>)}
+                </div>
+              )}
               {route.hasPins && (
                 <div className="sb-route-pins-note">
                   <span><span aria-hidden="true">📌 </span>{route.pinCount} custom pin{route.pinCount === 1 ? "" : "s"} on this route</span>

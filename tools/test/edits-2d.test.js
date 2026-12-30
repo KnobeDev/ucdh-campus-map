@@ -93,6 +93,21 @@ test("a published closure across a walk: the 2D route goes round it from its fir
   }
 });
 
+test("a route that starts or ends inside a closure says so, and one that only goes round it does not", () => {
+  const f = SITE.meta.frame2d;
+  const open = loadSiteMap({ today: "2027-03-01" }).win;
+  assert.strictEqual(open.buildRoute("B_P3", "B_L").closedEnds.length, 0);
+  const end = Array.from(open.buildRoute("B_P3", "B_L").points).at(-1).node;
+  const at = [f.x0 + end.x * f.metresPerUnit, f.z0 + end.y * f.metresPerUnit];
+  const round = [[-20, -20], [20, -20], [20, 20], [-20, 20]].map(([x, z]) => [r2(at[0] + x), r2(at[1] + z)]);
+  const doc = read([{ id: "cz_round1", name: "Yard work", startDate: "2027-02-01", endDate: "2027-06-30", ring: round }]);
+  const { win } = loadSiteMap({ doc, today: "2027-03-01" });
+  const words = [`${end.building.name} is inside a closed area: Yard work.`];
+  assert.deepStrictEqual(Array.from(win.buildRoute("B_P3", "B_L").closedEnds), words, "the destination");
+  assert.deepStrictEqual(Array.from(win.buildRoute("B_L", "B_P3").closedEnds), words, "the start");
+  assert.strictEqual(loadSiteMap({ doc, today: "2027-01-31" }).win.buildRoute("B_P3", "B_L").closedEnds.length, 0, "not before it starts");
+});
+
 test("a closure given in metres lands on the 2D map where the 3D map has it", () => {
   const ring = [[100, 50], [140, 50], [140, 90], [100, 90]];
   const { win } = loadSiteMap({ doc: read([{ id: "cz_place", name: "Placed", ring }]), today: "2027-03-01" });

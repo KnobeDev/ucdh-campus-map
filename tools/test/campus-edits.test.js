@@ -332,10 +332,14 @@ test("an outline's length is limited too: a fence is drawn along every metre of 
 });
 
 test("text: no character that hides, reorders or draws as nothing, and a needed text has a letter or digit", () => {
-  for (const ch of ["\u061c", "\u00ad", "\u{e0041}", "\u200d", "\u202e", "\u2066", "\ufeff", "\u0007", "\u2028", "\ue000", "\u3164", "\u115f", "\u2800"]) {
+  for (const ch of ["\u061c", "\u00ad", "\u{e0041}", "\u200d", "\u202e", "\u2066", "\ufeff", "\u0007", "\u2028", "\ue000", "\ufdd0", "\uffff", "\u3164", "\u115f", "\u2800"]) {
     assert.match(errorsOf(doc([closure({ name: `Lot${ch}4` })])), /no control or hidden characters/, `U+${ch.codePointAt(0).toString(16)}`);
     assert.match(errorsOf(doc([], [event({ title: `Fair${ch}` })])), /no control or hidden characters/, `U+${ch.codePointAt(0).toString(16)} in a title`);
   }
   for (const name of ["\u3164", "...", "—", "\u00a0\u00a0"]) assert.strictEqual(E.parse(doc([closure({ name })])).ok, false, JSON.stringify(name));
   for (const name of ["Lot 4", "Édifice Nº 2", "駐車場", "P3", "<b>Lot 4</b> & more"]) assert.strictEqual(E.parse(doc([closure({ name })])).ok, true, name);
+  // A code point no Unicode version has given a character yet (as a new emoji is to an older browser):
+  // every engine must answer the same, or that browser refuses the whole document.
+  assert.ok(/\p{Cn}/u.test("\u{8fffd}"));
+  assert.strictEqual(E.parse(doc([closure({ name: "Lot 4 \u{8fffd}" })])).ok, true);
 });
