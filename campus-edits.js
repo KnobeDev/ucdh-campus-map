@@ -39,6 +39,8 @@
     minArea: 25,         // square metres, per closure
     maxArea: 20000,
     maxAreaTotal: 60000,
+    maxPerimeter: 1500,  // metres, per closure: a fence is drawn along every metre of it
+    maxPerimeterTotal: 8000,
     affects: 12,
     name: 80,            // characters
     notes: 300,
@@ -53,7 +55,12 @@
   var DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
   var MINUTE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
   // Control characters, and the marks that reorder or hide text (a name must read as it is stored).
-  var UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+  // Never in a name, a note or a title: control characters, every format character (the
+  // direction overrides and marks, zero-width characters, the soft hyphen, tag characters), line
+  // and paragraph separators, lone surrogates, private-use and unassigned code points, and the
+  // letters that draw as blank space. What is stored is then what is seen and what is read out.
+  var UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\u115f\u1160\u2800\u3164\uffa0]/u;
+  var SOME_TEXT = /[\p{L}\p{N}]/u; // a needed text has a letter or a digit in it
 
   var isObject = function (v) { return !!v && typeof v === "object" && !Array.isArray(v); };
 
@@ -220,7 +227,7 @@
     if (typeof value !== "string") { errors.push(where + ": must be text"); return ""; }
     var trimmed = value.trim();
     if (trimmed !== value) errors.push(where + ": no space at the start or end");
-    if (required && !trimmed) errors.push(where + ": is needed");
+    if (required && !SOME_TEXT.test(trimmed)) errors.push(where + ": is needed");
     if (Array.from(value).length > max) errors.push(where + ": at most " + max + " characters");
     if (UNSAFE_TEXT.test(value)) errors.push(where + ": no control or hidden characters");
     return value;
@@ -232,6 +239,16 @@
     if (typeof value.id !== "string" || !SHIPPED_ID.test(value.id)) errors.push(where + ".id: not a closure id");
     if (typeof value.shippedHash !== "string" || !HASH.test(value.shippedHash)) errors.push(where + ".shippedHash: not a hash");
     return { id: value.id, shippedHash: value.shippedHash };
+  }
+
+  /** The length of a ring's outline, in the units of its corners (metres). */
+  function perimeter(ring) {
+    var total = 0;
+    for (var i = 0; i < ring.length; i++) {
+      var q = ring[(i + 1) % ring.length];
+      total += Math.hypot(q[0] - ring[i][0], q[1] - ring[i][1]);
+    }
+    return total;
   }
 
   function readRing(value, bounds, where, errors) {
@@ -255,6 +272,7 @@
     var a = area(ring);
     if (a < LIMITS.minArea) errors.push(where + ": smaller than " + LIMITS.minArea + " square metres");
     if (a > LIMITS.maxArea) errors.push(where + ": larger than " + LIMITS.maxArea + " square metres");
+    if (perimeter(ring) > LIMITS.maxPerimeter) errors.push(where + ": more than " + LIMITS.maxPerimeter + " metres round");
     return ring;
   }
 
@@ -333,6 +351,7 @@
     var drawn = closures.filter(function (c) { return c.ring; });
     if (drawn.reduce(function (n, c) { return n + c.ring.length; }, 0) > LIMITS.cornersTotal) errors.push("at most " + LIMITS.cornersTotal + " corners in all");
     if (drawn.reduce(function (n, c) { return n + area(c.ring); }, 0) > LIMITS.maxAreaTotal) errors.push("at most " + LIMITS.maxAreaTotal + " square metres closed in all");
+    if (drawn.reduce(function (n, c) { return n + perimeter(c.ring); }, 0) > LIMITS.maxPerimeterTotal) errors.push("at most " + LIMITS.maxPerimeterTotal + " metres of outline in all");
     if (errors.length) return { ok: false, errors: errors };
     return { ok: true, doc: { schema: SCHEMA, closures: closures, events: events } };
   }
@@ -452,6 +471,6 @@
     closureState: closureState, isInForce: isInForce, eventState: eventState,
     campusNow: campusNow, campusToday: campusToday, longDate: longDate, longMinute: longMinute,
     untilText: untilText, datesText: datesText, eventTimesText: eventTimesText,
-    area: area, contains: contains, selfCrossing: selfCrossing,
+    area: area, perimeter: perimeter, contains: contains, selfCrossing: selfCrossing,
   });
 });

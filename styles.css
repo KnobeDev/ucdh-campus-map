@@ -77,13 +77,17 @@ body { display: flex; flex-direction: column; }
 .map-unavailable-retry:hover { background: #033A75; }
 .map-unavailable-retry:focus-visible { outline: 3px solid var(--uc-gold); outline-offset: 2px; box-shadow: 0 0 0 5px var(--uc-blue); }
 
-/* ---------- The map's notices: across the top, above everything, put away with a button ---------- */
+/* ---------- The map's notices: a band above the map, in the page's flow ----------
+   Never laid over the page: a notice takes its own room and the map takes the rest, so it
+   cannot cover the control that has focus at any width or zoom (SC 2.4.7, 1.4.10). */
+#root { display: flex; flex-direction: column; }
+#root > .app { flex: 1 1 auto; min-height: 0; height: auto; }
+.map-notices { flex: none; }
 .map-notice {
-  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1200;
-  box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px);
+  box-sizing: border-box; margin: 6px 8px;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px;
   padding: 10px 14px; color: var(--text); background: #FFFFFF;
-  border: 2px solid var(--uc-blue); border-radius: var(--radius); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+  border: 2px solid var(--uc-blue); border-radius: var(--radius); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 .map-notice-warning { border-color: #7A0019; }
 .map-notice p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }

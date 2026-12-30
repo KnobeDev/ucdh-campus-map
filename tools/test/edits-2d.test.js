@@ -48,6 +48,10 @@ test("with nothing published the 2D map is the release's: same closures, same re
   const { win } = loadSiteMap({ today: "2026-12-30" });
   assert.deepStrictEqual(Array.from(win.CONSTRUCTION_ZONES, (z) => z.id).sort(), SITE.construction.map((z) => z.id).sort(), "today's closures are all in force, as before");
   assert.strictEqual(win.UPCOMING_ZONES.length, 0);
+  // the local editor works on every zone that has not ended, started or not
+  const later = loadSiteMap({ doc: read([{ id: "cz_later", name: "Later", startDate: "2027-06-01", ring: [[100, 50], [140, 50], [140, 90], [100, 90]] }]), today: "2026-12-30" }).win;
+  assert.ok(Array.from(later.EDITABLE_ZONES, (z) => z.id).includes("cz_later") && !Array.from(later.CONSTRUCTION_ZONES, (z) => z.id).includes("cz_later"));
+  for (const f of ["edit-toolbar.jsx", "edit-overlay.jsx"]) assert.match(fs.readFileSync(path.join(ROOT, f), "utf8"), /window\.EDITABLE_ZONES/, f);
 });
 
 test("a published closure across a walk: the 2D route goes round it from its first day to its last, and not before or after", () => {

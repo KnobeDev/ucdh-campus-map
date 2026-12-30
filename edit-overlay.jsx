@@ -41,7 +41,7 @@ function EditOverlay({
   const crosswalks = window.CROSSWALKS;
   const pois = window.POIS || [];
   const edgeMeta = window.EDGE_META || {};
-  const zones = window.CONSTRUCTION_ZONES || [];
+  const zones = window.EDITABLE_ZONES || [];
   // Keep handles in sync with stored pins (subscribes to pin store)
   const pins = window.useRoutePins ? window.useRoutePins(routeFromId, routeToId) : [];
 

@@ -132,10 +132,10 @@ main { position: fixed; inset: 0; }
    stops above both, but never gets shorter than 8rem, or, on a touch screen, than its own top
    row (--hud-floor, touch-controls.js), so with large text it never grows down over the joystick.
    z-index: over the joystick (28), under the inset map (30), as before. */
-#hud { max-height: max(var(--hud-floor, 8rem), calc(100vh - 1.5rem - max(var(--mm-reserve, 0px), var(--joy-reserve, 0px))));
+#hud { max-height: max(var(--hud-floor, 8rem), calc(100vh - 1.5rem - var(--notice-h, 0px) - max(var(--mm-reserve, 0px), var(--joy-reserve, 0px))));
   /* 100dvh where supported: the reserves are measured from innerHeight, which is the dynamic
      viewport; a phone's 100vh is the large one (toolbar hidden), taller than the room on screen */
-  max-height: max(var(--hud-floor, 8rem), calc(100dvh - 1.5rem - max(var(--mm-reserve, 0px), var(--joy-reserve, 0px))));
+  max-height: max(var(--hud-floor, 8rem), calc(100dvh - 1.5rem - var(--notice-h, 0px) - max(var(--mm-reserve, 0px), var(--joy-reserve, 0px))));
   overflow-y: auto; box-sizing: border-box; z-index: 29; }
 
 /* --- collapsible panel --------------------------------------------------- */
@@ -270,7 +270,11 @@ main { position: fixed; inset: 0; }
   padding: 0.6rem 0.9rem; background: var(--panel-solid); color: var(--text);
   border: 2px solid var(--accent); border-radius: 0.6rem; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
 }
+#map-changed[hidden], #map-changed-reload[hidden] { display: none; }
 #map-changed p { margin: 0; font-weight: 600; line-height: 1.4; }
+/* While the notice shows, the panel starts below it and gives up that much height: the
+   notice never lies over the panel's controls (SC 2.4.7), at any width or zoom. */
+#hud { top: calc(0.75rem + var(--notice-h, 0px)); }
 .map-changed-actions { display: flex; align-items: center; gap: 0.6rem; }
 #map-changed button { min-height: 44px; }
 #map-changed-reload {

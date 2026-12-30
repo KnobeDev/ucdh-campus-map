@@ -325,10 +325,29 @@ function showInfoEvents(building, data) {
 function offerReload(wayfinder) {
   const w = words();
   const text = w.changed + (wayfinder?.active ? ` ${w.route}` : "");
-  $("map-changed-text").textContent = text;
-  $("map-changed-reload").textContent = w.reload;
-  $("map-changed").hidden = false;
+  showNotice(text, { reload: w.reload });
   say(`${text} The ${w.reload} button is at the top of the page.`, { interrupt: false, speak: false });
+}
+
+/**
+ * The page's one notice, across the top: the offer to reload, or (with no reload) the warning
+ * that the latest closures were not loaded, which stays in sight until it is closed. The panel
+ * is moved down by the notice's height, so the notice never lies over a control.
+ */
+function showNotice(text, { reload = null } = {}) {
+  const box = $("map-changed");
+  $("map-changed-text").textContent = text;
+  $("map-changed-reload").hidden = !reload;
+  if (reload) $("map-changed-reload").textContent = reload;
+  $("map-changed-later").textContent = reload ? "Not now" : "Close";
+  box.hidden = false;
+  const clear = () => document.documentElement.style.setProperty("--notice-h", box.hidden ? "0px" : `${Math.ceil(box.getBoundingClientRect().height) + 8}px`);
+  clear();
+  if (!showNotice.watching && typeof ResizeObserver === "function") {
+    showNotice.watching = new ResizeObserver(clear);
+    showNotice.watching.observe(box);
+  }
+  showNotice.clear = clear;
 }
 
 /** Layer toggles mirror the 2D map's: construction on by default, the rest off. */
@@ -640,7 +659,7 @@ async function boot() {
       `${data.context.length} neighbourhood buildings and ${data.paths.length} paths. `;
   say(loaded +
     (zones ? `Caution: ${zones} active construction site${zones === 1 ? "" : "s"}, each listed under Layers with how long it lasts; routes avoid them. ` : "") +
-    (later ? `${later} more construction site${later === 1 ? " starts" : "s start"} later, listed under Layers with the day. ` : "") +
+    (later ? `${later} ${zones ? "more " : ""}construction site${later === 1 ? " starts" : "s start"} later, listed under Layers with the day. ` : "") +
     (eventCount ? `${eventCount} event${eventCount === 1 ? " is" : "s are"} listed under Events. ` : "") +
     (edits.status === "failed" ? `${words().failed} ` : "") +
     (speech.enabled && speech.supported ? "The voice reads buildings aloud when you ask what's ahead or send a sonar pulse; the Voice button turns it off." : ""),
@@ -648,7 +667,14 @@ async function boot() {
   // An open map never changes by itself. When the site has a newer version, or a dated closure
   // starts or ends, the visitor is offered a reload (SC 2.2.2: they stay in control).
   $("map-changed-reload").addEventListener("click", () => location.reload());
-  $("map-changed-later").addEventListener("click", () => { $("map-changed").hidden = true; canvas.focus(); });
+  $("map-changed-later").addEventListener("click", () => {
+    $("map-changed").hidden = true;
+    if (showNotice.clear) showNotice.clear();
+    canvas.focus();
+  });
+  // Not only said: the warning stays in sight until it is closed, for a visitor with the
+  // voice on (no caption is drawn then) or with captions off.
+  if (edits.status === "failed") showNotice(words().failed);
   const editsWatch = watchEdits(config, released, showing(edits, data), () => offerReload(wayfinder));
   // A handle for devtools and the owner's own tests: the local build only.
   if (config.mode === "local") {

@@ -184,6 +184,10 @@ function App({ basemap }) {
   );
 
   return (
+    <React.Fragment>
+    {/* Before the map in the page, and in the page's flow: where it is drawn is where it is
+        read and tabbed to, and it can never lie over the control that has focus. */}
+    <MapNotices routeShowing={!!(routeFromId && routeToId)} />
     <main className="app">
       {narrow ? [map, sidebar] : [sidebar, map]}
       {editMode && window.EditToolbar && (
@@ -198,8 +202,8 @@ function App({ basemap }) {
         />
       )}
       {mode.editor && <TweaksPanelInner tweaks={tweaks} setTweak={setTweak} />}
-      <MapNotices routeShowing={!!(routeFromId && routeToId)} />
     </main>
+    </React.Fragment>
   );
 }
 
@@ -211,7 +215,8 @@ function loadMessage(notices) {
   return [
     "The map has loaded.",
     zones ? `${zones} construction area${zones === 1 ? " is" : "s are"} closed; directions go around ${zones === 1 ? "it" : "them"}.` : "",
-    later ? `${later} more start${later === 1 ? "s" : ""} later.` : "",
+    later && zones ? `${later} more start${later === 1 ? "s" : ""} later.` : "",
+    later && !zones ? `${later} construction area${later === 1 ? " starts" : "s start"} later; directions are not changed until then.` : "",
     zones || later ? "Each is listed under Construction." : "",
     events ? `${events} event${events === 1 ? " is" : "s are"} listed under Events.` : "",
     notices.failed ? notices.words.failed : "",
@@ -224,31 +229,46 @@ function loadMessage(notices) {
 // visitor reloads when they choose (SC 2.2.2).
 function MapNotices({ routeShowing }) {
   const notices = window.MAP_NOTICES;
+  // What the live region says. Each message is said once: putting a notice away says so and
+  // nothing more (the load message is not read again).
   const [said, setSaid] = useS("");
   const [changed, setChanged] = useS(false);
   const [warningOpen, setWarningOpen] = useS(true);
+  const route = React.useRef(routeShowing);
+  route.current = routeShowing;
   // The live region is on the page, empty, before its text arrives: that is what gets it read.
   useE(() => {
     if (!notices) return undefined;
-    const t = setTimeout(() => setSaid(loadMessage(notices)), 400);
+    const t = setTimeout(() => setSaid((now) => now || loadMessage(notices)), 400);
     return () => clearTimeout(t);
   }, []);
   useE(() => {
     if (!notices || !notices.watch) return undefined;
-    const watching = notices.watch(() => setChanged(true));
+    const watching = notices.watch(() => {
+      const w = notices.words;
+      setChanged(true);
+      setSaid(`${w.changed}${route.current ? ` ${w.route}` : ""} The ${w.reload} button is above the map, at the top of the page.`);
+    });
     return () => { if (watching) watching.stop(); };
   }, []);
   if (!notices) return null;
   const w = notices.words;
   const changedText = w.changed + (routeShowing ? ` ${w.route}` : "");
+  // The button that was pressed goes with its notice, so focus is put on the map's own
+  // region, which says where the reader now is; it is never left on nothing.
+  const putAway = (close) => {
+    close();
+    setSaid("Notice closed.");
+    document.getElementById("campus-map")?.focus();
+  };
   return (
-    <React.Fragment>
-      <p className="sr-only" role="status">{changed ? `${changedText} The ${w.reload} button is at the top of the page.` : said}</p>
+    <div className="map-notices">
+      <p className="sr-only" role="status">{said}</p>
       {notices.failed && warningOpen && !changed && (
         <section className="map-notice map-notice-warning" aria-label="Map notice">
           <p>{w.failed}</p>
           <div className="map-notice-actions">
-            <button type="button" className="map-notice-plain" onClick={() => setWarningOpen(false)}>Close</button>
+            <button type="button" className="map-notice-plain" onClick={() => putAway(() => setWarningOpen(false))}>Close</button>
           </div>
         </section>
       )}
@@ -257,11 +277,11 @@ function MapNotices({ routeShowing }) {
           <p>{changedText}</p>
           <div className="map-notice-actions">
             <button type="button" className="map-notice-go" onClick={() => window.location.reload()}>{w.reload}</button>
-            <button type="button" className="map-notice-plain" onClick={() => setChanged(false)}>Not now</button>
+            <button type="button" className="map-notice-plain" onClick={() => putAway(() => setChanged(false))}>Not now</button>
           </div>
         </section>
       )}
-    </React.Fragment>
+    </div>
   );
 }
 
@@ -338,7 +358,8 @@ async function boot() {
     window.CAMPUS_EVENTS = combined.events;
     const showing = E && L ? L.signature(edits, data.construction, E) : null;
     window.MAP_NOTICES = {
-      words: L ? L.WORDS : { failed: "", changed: "", route: "", reload: "Reload map" },
+      // the loader's own words; the same sentences if its script did not arrive, so the warning is still said
+      words: L ? L.WORDS : { failed: "The latest closures could not be loaded. Directions may cross a closed area.", changed: "The map has changed. Reload to see the changes.", route: "Your route may now cross a closed area.", reload: "Reload map" },
       failed: edits.status === "failed",
       // tell the open map, once, when the site has something newer; a check that fails says nothing
       watch: mode.editsUrl && E && L && showing != null ? (onChange) => L.watch({

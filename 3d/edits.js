@@ -13,7 +13,9 @@ const FRAME_W = 919;
 const FRAME_H = 792;
 
 /** The words the 3D map uses, or the loader's own where it has them. */
-export const words = () => (loader() ? loader().WORDS : { failed: "", changed: "", route: "", reload: "Reload map" });
+export const words = () => (loader() ? loader().WORDS : FALLBACK_WORDS);
+/** The same sentences, for when the loader's script itself did not arrive: the warning must still be said. */
+const FALLBACK_WORDS = Object.freeze({ failed: "The latest closures could not be loaded. Directions may cross a closed area.", changed: "The map has changed. Reload to see the changes.", route: "Your route may now cross a closed area.", reload: "Reload map" });
 
 /**
  * Ask the site for the published edits. Never rejects.

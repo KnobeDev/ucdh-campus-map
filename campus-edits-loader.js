@@ -68,8 +68,8 @@
       .then(function (response) {
         if (response.status === 404) return { status: "none", doc: null, version: null, hash: null };
         if (!response.ok) return failed("HTTP " + response.status);
-        return response.text().then(function (body) {
-          if (body.length > MAX_BYTES) return failed("too large");
+        return readCapped(response, controller).then(function (body) {
+          if (body == null) return failed("too large");
           var value;
           try { value = JSON.parse(body); } catch (e) { return failed("not JSON"); }
           if (!value || typeof value !== "object" || Array.isArray(value)) return failed("not an object");
@@ -88,7 +88,39 @@
   }
 
   /**
-   * What a map is showing, as one comparable string: the published version, and which closures
+   * The answer's text, read in pieces and given up as soon as it passes MAX_BYTES (the request
+   * is then cancelled): a body far larger than any document, or one that unpacks to it, never
+   * fills the browser's memory. Null when it was too large. Where a response cannot be read in
+   * pieces (an old browser, a test double) the length it declares is checked first.
+   */
+  function readCapped(response, controller) {
+    var reader = response.body && typeof response.body.getReader === "function" ? response.body.getReader() : null;
+    if (!reader) {
+      var declared = response.headers && typeof response.headers.get === "function" ? Number(response.headers.get("Content-Length")) : NaN;
+      if (declared > MAX_BYTES) return Promise.resolve(null);
+      return response.text().then(function (body) { return body.length > MAX_BYTES ? null : body; });
+    }
+    var decoder = new TextDecoder("utf-8");
+    var parts = [];
+    var bytes = 0;
+    var next = function () {
+      return reader.read().then(function (step) {
+        if (step.done) { parts.push(decoder.decode()); return parts.join(""); }
+        bytes += step.value.byteLength;
+        if (bytes > MAX_BYTES) {
+          if (controller) controller.abort();
+          return Promise.resolve(reader.cancel()).then(function () { return null; }, function () { return null; });
+        }
+        parts.push(decoder.decode(step.value, { stream: true }));
+        return next();
+      });
+    };
+    return next();
+  }
+
+  /**
+   * What a map is showing, as one comparable string: the published version (when it holds
+   * anything), and which closures
    * are in force today. It changes when a new version is published and when a dated closure
    * starts or ends, which are the two things an open map cannot show without a reload.
    * @param {object} result what load() answered
@@ -98,7 +130,11 @@
    */
   function signature(result, closures, edits, today) {
     var inForce = (closures || []).filter(function (z) { return edits.isInForce(z, today); }).map(function (z) { return z.id; }).sort();
-    return (result.status === "ok" ? "v" + result.version + ":" + result.hash : result.status === "none" ? "none" : "release") + "|" + inForce.join(",");
+    // What is shown, not how the request went: a failed load, edits switched off and an empty
+    // published document all show the release's own closures, so they are one signature.
+    var doc = result && result.status === "ok" ? result.doc : null;
+    var published = doc && ((doc.closures || []).length || (doc.events || []).length) ? "v" + result.version + ":" + result.hash : "release";
+    return published + "|" + inForce.join(",");
   }
 
   /**

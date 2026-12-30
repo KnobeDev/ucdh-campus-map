@@ -370,7 +370,12 @@ function CampusMap({
         const cx = z.points.reduce((sum, p) => sum + p[0], 0) / z.points.length;
         const cy = z.points.reduce((sum, p) => sum + p[1], 0) / z.points.length;
         return { x0: cx - 44, y0: cy - 7, x1: cx + 44, y1: cy + 7 };
-      })
+      }).concat((window.UPCOMING_ZONES || []).filter(z => z.points && z.points.length >= 3).map(z => {
+        // "FROM 1 FEBRUARY 2027": the only mark on the map that tells a closure to come from one in force
+        const cx = z.points.reduce((sum, p) => sum + p[0], 0) / z.points.length;
+        const cy = z.points.reduce((sum, p) => sum + p[1], 0) / z.points.length;
+        return { x0: cx - 62, y0: cy - 7, x1: cx + 62, y1: cy + 7 };
+      }))
     : [];
   // What is on screen: the view box, and with it whatever the pane shows beyond it on its longer
   // side (the view box is fitted inside the pane). A name keeps inside it.

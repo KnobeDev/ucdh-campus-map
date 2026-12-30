@@ -46,6 +46,15 @@ async function axeScan(page, what) {
   const result = await page.evaluate((tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags } }), WCAG21);
   assert.deepStrictEqual(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), [], what);
 }
+/** Run in the page: the focusable controls a notice lies over (none is the pass). */
+const coveredBy = (selector) => {
+  const box = document.querySelector(selector).getBoundingClientRect();
+  return [...document.querySelectorAll("button, a[href], input, select, textarea, summary, [tabindex]")]
+    // (the 3D scene fills the window, so anything shown at all is over it; its focus ring is the window's edge)
+    .filter((el) => el.id !== "scene" && !el.closest(selector) && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden")
+    .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left < box.right && box.left < r.right && r.top < box.bottom && box.top < r.bottom; })
+    .map((el) => `${el.tagName.toLowerCase()}#${el.id || el.className || el.textContent.trim().slice(0, 20)}`);
+};
 const comeBack = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 
 test("published edits in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODULE to run the browser checks" }, async (t) => {
@@ -125,8 +134,14 @@ test("published edits in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODU
     const notice = page.locator(".map-notice");
     await notice.waitFor({ timeout: 10000 });
     assert.match(await notice.textContent(), /^The map has changed\. Reload to see the changes\./);
-    assert.match(await status2d(page).textContent(), /^The map has changed\. Reload to see the changes\. The Reload map button is at the top of the page\.$/);
+    assert.match(await status2d(page).textContent(), /^The map has changed\. Reload to see the changes\. The Reload map button is above the map, at the top of the page\.$/);
     assert.strictEqual(await page.evaluate(() => document.activeElement?.tagName), focusBefore, "focus did not move");
+    // where it is drawn is where it is read: before the map in the page, and in its flow
+    assert.strictEqual(await page.evaluate(() => !!(document.querySelector(".map-notice").compareDocumentPosition(document.querySelector("main.app")) & Node.DOCUMENT_POSITION_FOLLOWING)), true, "the notice comes before the map in the page");
+    assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector(".map-notice")).position), "static");
+    const mapTop = await page.evaluate(() => document.querySelector("main.app").getBoundingClientRect().top);
+    const noticeBottom = await page.evaluate(() => document.querySelector(".map-notice").getBoundingClientRect().bottom);
+    assert.ok(noticeBottom <= mapTop + 0.5, "the map starts below the notice; nothing is covered");
     assert.strictEqual(await page.evaluate(() => window.CONSTRUCTION_ZONES.length), 3, "the map itself has not changed");
     const reload = page.getByRole("button", { name: "Reload map" });
     const box = await reload.boundingBox();
@@ -134,8 +149,11 @@ test("published edits in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODU
     await axeScan(page, "2D with the reload notice");
 
     // put away: it goes, and it is not offered again by the next check
-    await page.getByRole("button", { name: "Not now" }).click();
+    await page.getByRole("button", { name: "Not now" }).focus();
+    await page.keyboard.press("Enter");
     assert.strictEqual(await notice.count(), 0);
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), "campus-map", "focus goes to the map's region, not to nothing");
+    assert.strictEqual(await status2d(page).textContent(), "Notice closed.", "and the load message is not read out again");
     await comeBack(page);
     await page.waitForTimeout(600);
     assert.strictEqual(await notice.count(), 0, "told once");
@@ -185,6 +203,7 @@ test("published edits in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODU
       if (what === "answers 503") await axeScan(page, "2D with the warning");
       await warning.getByRole("button", { name: "Close" }).click();
       assert.strictEqual(await warning.count(), 0);
+      assert.strictEqual(await page.evaluate(() => document.activeElement.id), "campus-map");
       assert.deepStrictEqual(problems, []);
     });
   }
@@ -212,6 +231,26 @@ test("published edits in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODU
       assert.ok(b.x >= 0 && b.x + b.width <= 320.5 && b.height >= 44, `${name}: ${JSON.stringify(b)}`);
     }
     assert.strictEqual(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scrolling");
+  });
+
+  await t.test("2D at 320 by 256 (1280 by 1024 at 400% zoom): the notice covers no control", async () => {
+    const { page } = await open2d({ width: 320, height: 256 });
+    await page.waitForFunction(() => /has loaded/.test(document.querySelector('p.sr-only[role="status"]')?.textContent || ""));
+    answer = () => version(2);
+    await comeBack(page);
+    await page.locator(".map-notice").waitFor({ timeout: 10000 });
+    assert.deepStrictEqual(await page.evaluate(coveredBy, ".map-notice"), []);
+  });
+
+  await t.test("2D: with no closure in force, one still to start is not called 'more'", async () => {
+    const off = (id, shipped) => ({ id, replaces: { id: shipped.id, shippedHash: E.shippedHash(shipped) }, removed: true });
+    const SITE = JSON.parse(fs.readFileSync(path.join(ROOT, "3d", "campus-data.site.json"), "utf8"));
+    answer = () => version(1, { schema: 1, closures: [...SITE.construction.map((z, i) => off(`cz_off${i}`, z)), DOC.closures[1]], events: [] });
+    const { page } = await open2d();
+    await page.waitForFunction(() => /has loaded/.test(document.querySelector('p.sr-only[role="status"]')?.textContent || ""));
+    assert.strictEqual(await status2d(page).textContent(), "The map has loaded. 1 construction area starts later; directions are not changed until then. Each is listed under Construction.");
+    const three = await open3d();
+    assert.match(await three.page.locator("#status").textContent(), /paths\. 1 construction site starts later, listed under Layers with the day\. /);
   });
 
   await t.test("3D: closures and events are listed in words and named in the load message", async () => {
@@ -271,6 +310,15 @@ test("published edits in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODU
     assert.match(said, /The latest closures could not be loaded\. Directions may cross a closed area\. /);
     assert.strictEqual(await page.locator("#upcoming-list").isHidden(), true);
     assert.strictEqual(await page.locator("#events").isHidden(), true);
+    // not only said: the warning stays in sight until it is closed, with nothing to reload
+    assert.strictEqual(await page.locator("#map-changed").isVisible(), true);
+    assert.strictEqual(await page.locator("#map-changed-text").textContent(), "The latest closures could not be loaded. Directions may cross a closed area.");
+    assert.strictEqual(await page.locator("#map-changed-reload").isHidden(), true);
+    assert.deepStrictEqual(await page.evaluate(coveredBy, "#map-changed"), [], "the notice lies over no control");
+    await axeScan(page, "3D with the warning");
+    await page.getByRole("button", { name: "Close" }).click();
+    assert.strictEqual(await page.locator("#map-changed").isHidden(), true);
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), "scene");
     assert.deepStrictEqual(problems, []);
   });
 
@@ -291,5 +339,9 @@ test("published edits in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODU
       const b = await page.locator(`#${id}`).boundingBox();
       assert.ok(b.x >= 0 && b.x + b.width <= 320.5 && b.height >= 44, `${id}: ${JSON.stringify(b)}`);
     }
+    assert.deepStrictEqual(await page.evaluate(coveredBy, "#map-changed"), [], "the panel starts below the notice");
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.waitForTimeout(300);
+    assert.deepStrictEqual(await page.evaluate(coveredBy, "#map-changed"), [], "at 400% zoom too");
   });
 });

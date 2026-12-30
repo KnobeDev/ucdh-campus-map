@@ -313,3 +313,29 @@ test("the shared file depends on nothing of this map and touches nothing outside
   }
   assert.ok(Object.isFrozen(E) && Object.isFrozen(E.LIMITS));
 });
+
+test("an outline's length is limited too: a fence is drawn along every metre of it", () => {
+  // a comb: long thin teeth, small in area, kilometres round
+  const comb = [];
+  for (let i = 0; i < 25; i++) comb.push([i * 2, 0], [i * 2, 700], [i * 2 + 1, 700], [i * 2 + 1, 0]);
+  comb.push([49, -5], [0, -5]);
+  assert.ok(E.area(comb) < E.LIMITS.maxArea && !E.selfCrossing(comb), "inside every other limit");
+  assert.match(errorsOf(doc([closure({ ring: comb })])), /more than 1500 metres round/);
+  // a trench is fine: narrow is not long
+  assert.strictEqual(E.parse(doc([closure({ ring: [[1, -13], [2, -13], [2, 13], [1, 13]] })])).ok, true);
+  assert.strictEqual(E.perimeter([[0, 0], [3, 0], [3, 4]]), 12);
+  // in all: seven closures of 1,200 m each are over the 8,000 m together
+  const strip = (i) => [[0, i * 100], [590, i * 100], [590, i * 100 + 10], [0, i * 100 + 10]];
+  const seven = Array.from({ length: 7 }, (_, i) => closure({ id: `cz_strip${i}`, ring: strip(i) }));
+  assert.match(errorsOf(doc(seven)), /at most 8000 metres of outline in all/);
+  assert.strictEqual(E.parse(doc(seven.slice(0, 6))).ok, true);
+});
+
+test("text: no character that hides, reorders or draws as nothing, and a needed text has a letter or digit", () => {
+  for (const ch of ["\u061c", "\u00ad", "\u{e0041}", "\u200d", "\u202e", "\u2066", "\ufeff", "\u0007", "\u2028", "\ue000", "\u3164", "\u115f", "\u2800"]) {
+    assert.match(errorsOf(doc([closure({ name: `Lot${ch}4` })])), /no control or hidden characters/, `U+${ch.codePointAt(0).toString(16)}`);
+    assert.match(errorsOf(doc([], [event({ title: `Fair${ch}` })])), /no control or hidden characters/, `U+${ch.codePointAt(0).toString(16)} in a title`);
+  }
+  for (const name of ["\u3164", "...", "—", "\u00a0\u00a0"]) assert.strictEqual(E.parse(doc([closure({ name })])).ok, false, JSON.stringify(name));
+  for (const name of ["Lot 4", "Édifice Nº 2", "駐車場", "P3", "<b>Lot 4</b> & more"]) assert.strictEqual(E.parse(doc([closure({ name })])).ok, true, name);
+});

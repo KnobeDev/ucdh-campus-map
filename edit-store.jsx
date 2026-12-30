@@ -163,6 +163,9 @@ function applyEdits(edits) {
   const zones = Object.values(edits.constructionZones || {});
   window.CONSTRUCTION_ZONES = zones.filter(z => zoneState(z, today) === "active");
   window.UPCOMING_ZONES = zones.filter(z => zoneState(z, today) === "upcoming");
+  // The local editor works on every zone that has not ended, started or not: a zone given a
+  // start date next month must still be there to reshape or delete.
+  window.EDITABLE_ZONES = zones.filter(z => zoneState(z, today) !== "ended");
 }
 
 /** Where a closure stands on a campus day: "upcoming", "active" (start <= today <= end) or

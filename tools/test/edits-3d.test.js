@@ -106,6 +106,36 @@ test("a published closure across a walk: the route goes round it, from its first
   }
 });
 
+test("a closure narrower than any sampling step still cuts the walk it lies across", async () => {
+  const core = await mod("route-core.js");
+  // a trench 1 m wide and 26 m long, straight across a 30 m walk
+  const trench = [[14.2, -13], [15.2, -13], [15.2, 13], [14.2, 13]];
+  assert.strictEqual(E.parse({ schema: 1, closures: [{ id: "cz_trench", name: "Trench", ring: trench }], events: [] }).ok, true);
+  const walk = [{ kind: "foot", name: null, pts: [[0, 0], [30, 0]] }];
+  const cut = core.buildRouteGraph(walk, { construction: [{ id: "cz_trench", ring: trench }], today: "2027-03-01" });
+  assert.strictEqual(cut.zonesCut, 1, "the walk is cut, though no 3 m step lands inside the trench");
+  assert.strictEqual(core.buildRouteGraph(walk, { construction: [], today: "2027-03-01" }).zonesCut, 0);
+  // exact at the edges: a line that only passes beside the trench is not cut, one touching its corner is
+  assert.strictEqual(core.segmentEntersRing(0, 14, 30, 14, trench), false, "a metre past its end");
+  assert.strictEqual(core.segmentEntersRing(0, 13, 30, 13, trench), true, "along its end wall");
+  assert.strictEqual(core.segmentEntersRing(14.5, -5, 14.9, 5, trench), true, "wholly inside");
+  assert.strictEqual(core.segmentEntersRing(0, 0, 14, 0, trench), false, "stops short");
+  // and on the real campus: a 1 m trench across the middle of a real route is gone round
+  const { from, to, before, mid } = await closureAcross(core, "P3", "L");
+  const i = Math.floor(before.pts.length / 2);
+  const a = before.pts[i - 1], b = before.pts[i];
+  const along = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const ux = (b[0] - a[0]) / along, uz = (b[1] - a[1]) / along;
+  const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const ring = [[-0.5, -20], [0.5, -20], [0.5, 20], [-0.5, 20]].map(([s, t]) => [r2(m[0] + ux * s - uz * t), r2(m[1] + uz * s + ux * t)]);
+  const shut = core.buildRouteGraph(SITE.paths, { construction: [{ id: "cz_thin", ring }], obstacles: core.obstacleRings(SITE.buildings, SITE.context), today: "2027-03-01" });
+  const after = core.route(shut, from, to);
+  assert.ok(mid && after.ok, after.reason);
+  for (let k = 0; k + 1 < after.pts.length; k++) {
+    assert.strictEqual(core.segmentEntersRing(after.pts[k][0], after.pts[k][1], after.pts[k + 1][0], after.pts[k + 1][1], ring), false, `leg ${k} crosses the trench`);
+  }
+});
+
 test("a closure still to start is listed as upcoming and never fenced", async () => {
   const core = await mod("route-core.js");
   const z = { id: "cz_soon1", name: "Soon", startDate: "2027-02-01", endDate: "2027-06-30", ring: [[0, 0], [20, 0], [20, 20], [0, 20]] };
@@ -154,10 +184,11 @@ test("loadEdits: no address asks nothing; a good answer is read; a bad one never
 
 test("an open map is told when the site has a newer version, and when it cannot tell it says nothing", async () => {
   const edits = await mod("edits.js");
-  const first = { status: "ok", version: 1, hash: HASH, doc: E.empty() };
+  const ONE = { schema: 1, closures: [], events: [{ id: "ev_abc12", title: "Health fair", starts: "2027-03-14T09:00", ends: "2027-03-14T15:00", place: "S" }] };
+  const first = { status: "ok", version: 1, hash: HASH, doc: E.parse(ONE).doc };
   const was = edits.showing(first, edits.withEdits(SITE, first, "2027-03-01"), "2027-03-01");
   assert.match(was, /^v1:c+\|/);
-  let body = { version: 1, hash: HASH, doc: E.empty() };
+  let body = { version: 1, hash: HASH, doc: ONE };
   let status = 200;
   let told = 0;
   const doc0 = { visibilityState: "visible", addEventListener() {}, removeEventListener() {} };
@@ -170,7 +201,7 @@ test("an open map is told when the site has a newer version, and when it cannot 
     assert.strictEqual(await w.checkNow(), false, "the site cannot be reached: nothing said");
     status = 200;
     body = { version: 2, hash: "d".repeat(64), doc: E.empty() };
-    assert.strictEqual(await w.checkNow(), true);
+    assert.strictEqual(await w.checkNow(), true, "version 2 withdrew the event");
     assert.strictEqual(told, 1);
     assert.strictEqual(await w.checkNow(), false, "told once");
     w.stop();

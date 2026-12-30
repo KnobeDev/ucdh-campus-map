@@ -32,7 +32,7 @@ function EditToolbar({ mode, setMode, editTargetId, setEditTargetId, onClose, pa
       return c && { kind:"crosswalk", id: editTargetId.id, data: c };
     }
     if (editTargetId.kind === "constructionZone") {
-      const z = (window.CONSTRUCTION_ZONES || []).find(x => x.id === editTargetId.id);
+      const z = (window.EDITABLE_ZONES || []).find(x => x.id === editTargetId.id);
       return z && { kind:"constructionZone", id: editTargetId.id, data: z };
     }
     if (editTargetId.kind === "poi") {

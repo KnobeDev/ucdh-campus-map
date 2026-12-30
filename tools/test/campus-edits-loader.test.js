@@ -97,7 +97,7 @@ test("load: a request that never answers is given up on, and the map goes on", a
 });
 
 test("signature: changes with the published version and with which closures are in force", () => {
-  const ok = { status: "ok", version: 3, hash: HASH };
+  const ok = { status: "ok", version: 3, hash: HASH, doc: DOC };
   const closures = [{ id: "cz_b", startDate: "2027-02-01", endDate: "2027-06-30" }, { id: "cz_a", endDate: "2030-12-31" }];
   const s = (r, day) => L.signature(r, closures, E, day);
   assert.strictEqual(s(ok, "2027-01-31"), `v3:${HASH}|cz_a`);
@@ -106,9 +106,32 @@ test("signature: changes with the published version and with which closures are 
   assert.strictEqual(s(ok, "2027-03-01"), s(ok, "2027-03-02"), "an ordinary new day changes nothing");
   assert.notStrictEqual(s(ok, "2027-03-01"), s({ ...ok, version: 4 }, "2027-03-01"));
   assert.notStrictEqual(s(ok, "2027-03-01"), s({ ...ok, hash: "b".repeat(64) }, "2027-03-01"));
-  assert.strictEqual(s({ status: "none" }, "2027-03-01"), "none|cz_a,cz_b");
-  assert.strictEqual(s({ status: "failed" }, "2027-03-01"), "release|cz_a,cz_b");
+  // what is shown, not how the request went: a failed load, edits switched off and an empty
+  // published document all show the release's own closures, and none of them is "a change"
+  for (const r of [{ status: "none" }, { status: "failed" }, { status: "off" }, { status: "ok", version: 0, hash: HASH, doc: E.empty() }, { status: "ok", version: 9, hash: "b".repeat(64), doc: E.empty() }]) {
+    assert.strictEqual(s(r, "2027-03-01"), "release|cz_a,cz_b", JSON.stringify(r).slice(0, 40));
+  }
   assert.strictEqual(L.signature({ status: "off" }, [], E, "2027-03-01"), "release|");
+  assert.notStrictEqual(s({ status: "ok", version: 2, hash: HASH, doc: { schema: 1, closures: [], events: [{ id: "ev_abc12" }] } }, "2027-03-01"), "release|cz_a,cz_b", "a version with only an event is a change");
+});
+
+test("load: a body far too large is given up on while it arrives, never held whole", async () => {
+  let sent = 0;
+  let cancelled = false;
+  const chunk = new TextEncoder().encode("x".repeat(64 * 1024));
+  const endless = { status: 200, ok: true, body: { getReader: () => ({ read: async () => { sent++; return { done: false, value: chunk }; }, cancel: async () => { cancelled = true; } }) }, text: async () => { throw new Error("read whole"); } };
+  const r = await load(async () => endless, { timeoutMs: 2000 });
+  assert.deepStrictEqual([r.status, r.reason], ["failed", "too large"]);
+  assert.ok(sent <= 9 && cancelled, `stopped after ${sent} pieces of 64 KiB`);
+  // a real answer read in pieces, a character split across two of them
+  const bytes = new TextEncoder().encode(JSON.stringify({ map: "health", version: 1, hash: HASH, doc: { ...DOC, closures: [{ ...DOC.closures[0], name: "Édifice" }] } }));
+  const cut = bytes.indexOf(0xc3) + 1;
+  const pieces = [bytes.slice(0, cut), bytes.slice(cut)];
+  const good = await load(async () => ({ status: 200, ok: true, body: { getReader: () => ({ read: async () => (pieces.length ? { done: false, value: pieces.shift() } : { done: true }), cancel: async () => {} }) } }));
+  assert.deepStrictEqual([good.status, good.doc.closures[0].name], ["ok", "Édifice"]);
+  // where a body cannot be read in pieces, the length it declares is enough to refuse it
+  const declared = await load(async () => ({ status: 200, ok: true, headers: { get: () => String(10 * 1024 * 1024) }, text: async () => { throw new Error("read whole"); } }));
+  assert.strictEqual(declared.reason, "too large");
 });
 
 function fakeDocument() {

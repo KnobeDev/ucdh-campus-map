@@ -53,7 +53,6 @@ const SWITCH_TRIES = 3; // ... of this many at most
 // Explicit 2 dp rounding so joining never depends on how upstream happened to
 // round; OSM ways that share a junction node get the same key regardless.
 const key = (x, z) => `${Math.round(x * 100)},${Math.round(z * 100)}`;
-const ZONE_SAMPLE = 3; // metres between construction-zone probes along an edge
 
 /**
  * A closure is in force from its first day to its last, on the campus's own calendar. No start
@@ -170,11 +169,12 @@ function ringsHolding(obstacles, x, z, code = null) {
 function lineIsClear(graph, ax, az, bx, bz, own = null, grace = OBSTACLE_GRACE) {
   const { obstacles, zones } = graph;
   if (!obstacles && !(zones && zones.length)) return true;
+  // a closure is tested exactly, never by sampling: it may be narrower than any step
+  if (zones) for (const zn of zones) if (segmentEntersRing(ax, az, bx, bz, zn.ring)) return false;
   const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / PROBE));
   for (let q = 0; q <= n; q++) {
     const x = ax + ((bx - ax) * q) / n;
     const z = az + ((bz - az) * q) / n;
-    if (zones) for (const zn of zones) if (pointInRing(x, z, zn.ring)) return false;
     if (!obstacles) continue;
     for (const i of obstacles.cells.get(`${Math.floor(x / GRID)},${Math.floor(z / GRID)}`) || []) {
       if (own && own.has(i)) continue;
@@ -271,15 +271,35 @@ function walkRound(graph, ringNo, ax, az, bx, bz) {
   return lineLength(pts) <= len * 2 + 6 ? pts : null;
 }
 
-/** Probe an edge every ZONE_SAMPLE metres — a 378 m service road must not
- *  slip past a 10 m closure because only its ends and midpoint were tested. */
-function edgeTouchesZone(ax, az, bx, bz, len, inZone) {
-  const n = Math.max(1, Math.ceil(len / ZONE_SAMPLE));
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    if (inZone(ax + (bx - ax) * t, az + (bz - az) * t)) return true;
+/** Do the segments a-b and c-d cross or touch? */
+function segmentsMeet(ax, az, bx, bz, cx, cz, dx, dz) {
+  const side = (px, pz, qx, qz, rx, rz) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+  const within = (px, pz, qx, qz, rx, rz) => Math.min(px, qx) <= rx && rx <= Math.max(px, qx) && Math.min(pz, qz) <= rz && rz <= Math.max(pz, qz);
+  const d1 = side(cx, cz, dx, dz, ax, az);
+  const d2 = side(cx, cz, dx, dz, bx, bz);
+  const d3 = side(ax, az, bx, bz, cx, cz);
+  const d4 = side(ax, az, bx, bz, dx, dz);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  return (d1 === 0 && within(cx, cz, dx, dz, ax, az)) || (d2 === 0 && within(cx, cz, dx, dz, bx, bz))
+    || (d3 === 0 && within(ax, az, bx, bz, cx, cz)) || (d4 === 0 && within(ax, az, bx, bz, dx, dz));
+}
+
+/**
+ * Does the straight line a-b enter the ring anywhere? Exact: an end inside it, or the line
+ * meeting one of its sides. Sampling points along the line is not enough for a closure: one
+ * narrower than the sampling step (a trench, a fence line) would be walked straight through.
+ */
+export function segmentEntersRing(ax, az, bx, bz, ring) {
+  if (pointInRing(ax, az, ring) || pointInRing(bx, bz, ring)) return true;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    if (segmentsMeet(ax, az, bx, bz, ring[j][0], ring[j][1], ring[i][0], ring[i][1])) return true;
   }
   return false;
+}
+
+/** Whether an edge enters any of the zones in force, however narrow the zone. */
+function edgeTouchesZone(ax, az, bx, bz, zones) {
+  return zones.some((zn) => segmentEntersRing(ax, az, bx, bz, zn.ring));
 }
 
 /**
@@ -294,7 +314,6 @@ function edgeTouchesZone(ax, az, bx, bz, len, inZone) {
  */
 export function buildRouteGraph(paths, { construction = [], today, obstacles = null } = {}) {
   const zones = construction.filter((z) => isZoneActive(z, today));
-  const inZone = (x, z) => zones.some((zn) => pointInRing(x, z, zn.ring));
   const solids = obstacles && obstacles.length ? indexObstacles(obstacles) : null;
   let throughBuildings = 0;
   let walkedRound = 0;
@@ -325,7 +344,7 @@ export function buildRouteGraph(paths, { construction = [], today, obstacles = n
       const [bx, bz] = p.pts[i + 1];
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.01) continue;
-      if (edgeTouchesZone(ax, az, bx, bz, len, inZone)) {
+      if (edgeTouchesZone(ax, az, bx, bz, zones)) {
         cut++;
         continue;
       }
