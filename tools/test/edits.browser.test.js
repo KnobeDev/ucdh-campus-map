@@ -11,6 +11,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
+const fs = require("fs");
 const path = require("path");
 const { ROOT, serve } = require("./browser-harness.js");
 const E = require(path.join(ROOT, "campus-edits.js"));
@@ -40,7 +41,8 @@ const LONG_START = E.longDate(day(30));
 
 async function axeScan(page, what) {
   if (!AXE) return;
-  await page.addScriptTag({ path: path.join(AXE, "axe.min.js") });
+  // evaluated, not added as a script tag: the 3D page's own policy refuses inline scripts
+  await page.evaluate(fs.readFileSync(path.join(AXE, "axe.min.js"), "utf8"));
   const result = await page.evaluate((tags) => window.axe.run(document, { runOnly: { type: "tag", values: tags } }), WCAG21);
   assert.deepStrictEqual(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), [], what);
 }
@@ -155,11 +157,9 @@ test("published edits in a browser", { skip: !PLAYWRIGHT && "set PLAYWRIGHT_MODU
     await page.waitForFunction(() => typeof window.buildRoute === "function" && /has loaded/.test(document.querySelector('p.sr-only[role="status"]')?.textContent || ""));
     await page.getByRole("tab", { name: "Directions" }).click();
     await page.getByRole("button", { name: /^From\b/ }).click();
-    await page.keyboard.type("Cancer Center");
-    await page.locator(".sb-result, [role=option]").first().click();
+    await page.locator(".sb-route-option").first().click();
     await page.getByRole("button", { name: /^To\b/ }).click();
-    await page.keyboard.type("Facilities");
-    await page.locator(".sb-result, [role=option]").first().click();
+    await page.locator(".sb-route-option").first().click();
     answer = () => version(2);
     await comeBack(page);
     await page.locator(".map-notice").waitFor({ timeout: 10000 });
