@@ -26,6 +26,11 @@
 // input is never modified.
 "use strict";
 
+const { contains, area, cleanRing, roundRing } = require("./geom");
+
+/** Metres kept clear round a building when its own outline stands in for a closure's. */
+const CLOSURE_MARGIN = 6;
+
 // The 2D app's drawing area (data.jsx MAP_IMG) and the clear margin kept inside it.
 const FRAME_W = 919;
 const FRAME_H = 792;
@@ -81,6 +86,69 @@ function frameFor(buildings, data) {
   };
 }
 
+/** The convex hull of points [[x, z], ...], counter-clockwise, without repeats. */
+function hull(points) {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const out = [];
+    for (const p of list) {
+      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(pts), ...half([...pts].reverse())];
+}
+
+/** One outline round every ring, `margin` metres clear of them: the hull of each corner pushed out eight ways. */
+function outlineAround(rings, margin) {
+  const pushed = [];
+  for (const ring of rings) for (const [x, z] of ring) {
+    for (let i = 0; i < 8; i++) pushed.push([x + margin * Math.cos((i * Math.PI) / 4), z + margin * Math.sin((i * Math.PI) / 4)]);
+  }
+  return roundRing(cleanRing(hull(pushed)));
+}
+
+const isOpenData = (zone) => /^osm:/.test(String(zone.ringSource || ""));
+
+/**
+ * A closure's outline from open data only: the smallest OpenStreetMap site area holding one
+ * of the buildings it affects, or else those buildings' OpenStreetMap outlines with a margin
+ * (`ringSource` says which); `coversHeight` is cleared, having been worked out against the
+ * drawn outline. A closure with neither throws, naming it.
+ *
+ * NOT YET USED by siteCampusData (2026-12-30). The one closure it would change, the Central
+ * Utility Plant's, was drawn over the official picture round the service yard west of the
+ * plant. OpenStreetMap's site area there is the plant itself: only 19% of the drawn area is
+ * inside it, the plant becomes a place inside the fence, and the one walkway the drawn
+ * outline closes would open again. Which of those is true on the ground is the owner's to say.
+ * @param {object} zone a closure of the full data
+ * @param {Array} buildings the full data's buildings (centres, and footprints with their source)
+ * @param {Array} areas the OpenStreetMap areas (data.areas)
+ * @returns {object} the zone, copied where changed
+ */
+function openDataZone(zone, buildings, areas) {
+  if (isOpenData(zone)) return zone;
+  const affected = buildings.filter((b) => (zone.affects || []).includes(b.code));
+  const centres = affected.filter((b) => b.center).map((b) => [b.center.x, b.center.z]);
+  const sites = (areas || [])
+    .filter((a) => a.osmId != null && a.ring && a.ring.length >= 3 && centres.some((c) => contains(a.ring, c)))
+    .sort((a, b) => area(a.ring) - area(b.ring));
+  if (sites.length) return { ...zone, ring: sites[0].ring, ringSource: `osm:${sites[0].osmId}`, coversHeight: 0 };
+  const outlines = affected.flatMap((b) => (b.footprints || []).filter((f) => f.geomSource === "osm" && f.osmId != null));
+  if (outlines.length) {
+    return {
+      ...zone,
+      ring: outlineAround(outlines.map((f) => f.ring), CLOSURE_MARGIN),
+      ringSource: `osm:${outlines.map((f) => f.osmId).join("+")};margin=${CLOSURE_MARGIN}`,
+      coversHeight: 0,
+    };
+  }
+  throw new Error(`closure ${zone.id} (${zone.name}) has no open-data outline: OpenStreetMap has no site area or building outline for ${(zone.affects || []).join(", ") || "anything it affects"}. Its drawn outline cannot ship; give it a building OpenStreetMap has, or leave it out.`);
+}
+
 /**
  * @param {object} data the parsed 3d/campus-data.json
  * @returns {object} the site's copy
@@ -118,4 +186,4 @@ function siteCampusData(data) {
 /** The exact text of 3d/campus-data.site.json for `data`: compact, one trailing newline. */
 const render = (data) => `${JSON.stringify(siteCampusData(data))}\n`;
 
-module.exports = { siteCampusData, render, isPlaceholder, FRAME_W, FRAME_H, FRAME_PAD };
+module.exports = { siteCampusData, render, isPlaceholder, openDataZone, CLOSURE_MARGIN, FRAME_W, FRAME_H, FRAME_PAD };

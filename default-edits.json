@@ -2638,42 +2638,6 @@
       ],
       "notes": "Service yard fenced; pedestrians routed around the south side."
     },
-    "cz_facilities_2026": {
-      "id": "cz_facilities_2026",
-      "name": "Facilities Support Services renovation",
-      "points": [
-        [
-          482,
-          468
-        ],
-        [
-          524,
-          469
-        ],
-        [
-          524,
-          524
-        ],
-        [
-          505,
-          524
-        ],
-        [
-          505,
-          531
-        ],
-        [
-          482,
-          531
-        ]
-      ],
-      "startDate": "2026-01-01",
-      "endDate": "2026-09-30",
-      "affects": [
-        "S"
-      ],
-      "notes": "Building closed for HVAC replacement."
-    },
     "cz_epu3j": {
       "id": "cz_epu3j",
       "name": "California Tower Construction",

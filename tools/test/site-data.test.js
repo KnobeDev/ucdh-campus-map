@@ -242,6 +242,45 @@ test("stops, places, entrances and closures all come from the data file", () => 
   assert.deepStrictEqual(BUILT.edits.floorplan, {}, "the floor-plan panel is not part of the site map");
 });
 
+// The owner, 2026-12-30: closure outlines drawn over the official picture are to be replaced by
+// open-data areas. The tool for that, tested here; see its header for why the Central Utility
+// Plant's closure does not use it yet.
+test("closures: an open-data outline can stand in for one drawn over the official map", () => {
+  const { openDataZone, CLOSURE_MARGIN } = require(path.join(ROOT, "tools", "lib", "site-campus-data.js"));
+  const geom = require(path.join(ROOT, "tools", "lib", "geom.js"));
+  // the closure that ended on 2026-09-30 is not carried any more
+  assert.strictEqual(FULL.construction.find((z) => z.id === "cz_facilities_2026"), undefined);
+  assert.strictEqual(DATA.construction.find((z) => z.id === "cz_facilities_2026"), undefined);
+  // an OpenStreetMap site area holding an affected building: that area, exactly
+  const drawn = FULL.construction.find((z) => z.id === "cz_cp_2026");
+  assert.strictEqual(drawn.ringSource, undefined, "the plant's outline is still the drawn one");
+  const viaSite = openDataZone(drawn, FULL.buildings, FULL.areas);
+  const site = FULL.areas.find((a) => `osm:${a.osmId}` === viaSite.ringSource);
+  assert.ok(site, "an OpenStreetMap area of the data file");
+  assert.deepStrictEqual(viaSite.ring, site.ring);
+  const plant = FULL.buildings.find((b) => b.code === "CP");
+  assert.ok(geom.contains(viaSite.ring, [plant.center.x, plant.center.z]) && !geom.contains(drawn.ring, [plant.center.x, plant.center.z]),
+    "OpenStreetMap's site holds the plant; the drawn outline is the yard beside it");
+  assert.strictEqual(viaSite.coversHeight, 0);
+  assert.strictEqual(viaSite.endYearOnly, true, "everything but the outline is kept");
+  // no site area: the affected buildings' own OpenStreetMap outlines, with a margin
+  const s = FULL.buildings.find((b) => b.code === "S");
+  const fp = s.footprints[0].ring;
+  const z = openDataZone({ id: "cz_t", name: "T", affects: ["S"], ring: [[0, 0], [1, 0], [1, 1]] }, FULL.buildings, []);
+  assert.strictEqual(z.ringSource, `osm:${s.footprints[0].osmId};margin=${CLOSURE_MARGIN}`);
+  for (const p of fp) assert.ok(geom.contains(z.ring, p), "every corner of the building is inside");
+  const box = [Math.min(...fp.map((q) => q[0])), Math.min(...fp.map((q) => q[1])), Math.max(...fp.map((q) => q[0])), Math.max(...fp.map((q) => q[1]))];
+  for (const [x, zz] of z.ring) {
+    assert.ok(x >= box[0] - CLOSURE_MARGIN - 0.01 && x <= box[2] + CLOSURE_MARGIN + 0.01 && zz >= box[1] - CLOSURE_MARGIN - 0.01 && zz <= box[3] + CLOSURE_MARGIN + 0.01, "and no more than the margin bigger");
+  }
+  // already OpenStreetMap's: left alone
+  const osm = DATA.construction.find((c) => c.id === "cz_epu3j");
+  assert.strictEqual(openDataZone(osm, FULL.buildings, FULL.areas), osm);
+  // nothing in OpenStreetMap to stand in: it stops and names the closure
+  assert.throws(() => openDataZone({ id: "cz_x", name: "Nowhere", affects: ["CP"], ring: drawn.ring }, FULL.buildings, []), /cz_x \(Nowhere\) has no open-data outline/);
+  assert.throws(() => openDataZone({ id: "cz_y", name: "No building", affects: [], ring: drawn.ring }, FULL.buildings, FULL.areas), /no open-data outline/);
+});
+
 test("nothing in what the site map is given is NaN, missing or out of the campus", () => {
   const walk = (v, where) => {
     if (typeof v === "number") assert.ok(Number.isFinite(v), where);
