@@ -238,6 +238,43 @@
       && buildings.every(function (b) { return typeof b.marker === "boolean"; }); // only a site record has one
   }
 
+  /**
+   * The data file with the published edits combined in (campus-edits.js), before siteEdits()
+   * turns it into the map's records: the closures an admin added or changed join the release's
+   * own, and every event that has not ended is put on its place of interest.
+   * @param {object} data the parsed data file
+   * @param {object|null} result what CampusEditsLoader.load answered (used when its status is "ok")
+   * @param {object} E the CampusEdits reader; without it the data is returned as it is
+   * @param {string} [now] the campus minute, for tests
+   * @returns {{ data: object, events: Array, skipped: Array }} events: the ones to list, soonest
+   *   first, each { id, title, note, when, place, placeName, starts, ends }; `data` is a copy
+   */
+  function withEdits(data, result, E, now) {
+    if (!E) return { data: data, events: [], skipped: [] };
+    var combined = E.combine(data.construction, result && result.status === "ok" ? result.doc : null);
+    var at = now || E.campusNow();
+    var pois = (data.points && data.points.pois) || [];
+    var placeName = function (id) {
+      var poi = pois.find(function (p) { return p.id === id; });
+      if (poi) return poi.name || null;
+      var b = (data.buildings || []).find(function (x) { return x.code === id; });
+      return b ? b.name : null;
+    };
+    var events = combined.events
+      .filter(function (e) { return E.eventState(e, at) !== "ended"; })
+      .sort(function (a, b) { return a.starts < b.starts ? -1 : a.starts > b.starts ? 1 : a.id < b.id ? -1 : 1; })
+      .map(function (e) {
+        return { id: e.id, title: e.title, note: e.note || "", when: E.eventTimesText(e), place: e.place, placeName: placeName(e.place), starts: e.starts, ends: e.ends };
+      });
+    var points = Object.assign({}, data.points, {
+      pois: pois.map(function (p) {
+        var here = events.filter(function (e) { return e.place === p.id; }).map(function (e) { return { title: e.title, when: e.when, note: e.note }; });
+        return here.length ? Object.assign({}, p, { events: (p.events || []).concat(here) }) : p;
+      }),
+    });
+    return { data: Object.assign({}, data, { construction: combined.closures, points: points }), events: events, skipped: combined.skipped };
+  }
+
   var LOAD_WITHIN_MS = 30000;
 
   /** Fetch and parse the data file. Rejects with a plain reason when it cannot be read,
@@ -251,5 +288,5 @@
     });
   }
 
-  return { projector: projector, siteEdits: siteEdits, applied: applied, isPlaceholder: isPlaceholder, load: load, DATA_URL: DATA_URL };
+  return { projector: projector, siteEdits: siteEdits, withEdits: withEdits, applied: applied, isPlaceholder: isPlaceholder, load: load, DATA_URL: DATA_URL };
 });

@@ -48,6 +48,7 @@ function Sidebar({
   const [busOpen, setBusOpen] = useState2(false);
   const [poiOpen, setPoiOpen] = useState2(false);
   const [constructionOpen, setConstructionOpen] = useState2(false);
+  const [eventsOpen, setEventsOpen] = useState2(false);
   const [entrancesOpen, setEntrancesOpen] = useState2(false);
   // What a screen reader is told when something changes without a page load (one polite
   // region, so two messages never talk over each other): search results, a route.
@@ -448,7 +449,7 @@ function Sidebar({
               )}
 
               {/* What was only drawn on the map, in words: closures to walk around, and doors. */}
-              {(window.CONSTRUCTION_ZONES || []).length > 0 && (
+              {((window.CONSTRUCTION_ZONES || []).length > 0 || (window.UPCOMING_ZONES || []).length > 0) && (
                 <CollapsibleSection title="Construction" open={constructionOpen} setOpen={setConstructionOpen}>
                   <ul className="sb-plain-list sb-notice-list">
                     {window.CONSTRUCTION_ZONES.map(z => {
@@ -463,6 +464,36 @@ function Sidebar({
                         </li>
                       );
                     })}
+                    {/* Still to start: named with the day, and plainly not yet in a route's way. */}
+                    {(window.UPCOMING_ZONES || []).map(z => {
+                      const near = (z.affects || []).map(code => window.BUILDINGS.find(b => b.code === code)?.name).filter(Boolean);
+                      const dates = window.CampusEdits ? window.CampusEdits.datesText(z) : `Starts on ${z.startDate}`;
+                      return (
+                        <li key={z.id}>
+                          <strong>{z.name || "Construction"}</strong>
+                          {near.length > 0 && <span> · at {near.join(", ")}</span>}
+                          <span> · {dates}</span>
+                          {z.notes && <div className="sb-dep-note">{z.notes}</div>}
+                          <div className="sb-dep-note">Directions are not changed until then.</div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </CollapsibleSection>
+              )}
+
+              {/* Events an admin has published: what, where and when, in words. */}
+              {(window.CAMPUS_EVENTS || []).length > 0 && (
+                <CollapsibleSection title="Events" open={eventsOpen} setOpen={setEventsOpen}>
+                  <ul className="sb-plain-list sb-notice-list">
+                    {window.CAMPUS_EVENTS.map(ev => (
+                      <li key={ev.id}>
+                        <strong>{ev.title}</strong>
+                        {ev.placeName && <span> · at {ev.placeName}</span>}
+                        <span> · {ev.when}</span>
+                        {ev.note && <div className="sb-dep-note">{ev.note}</div>}
+                      </li>
+                    ))}
                   </ul>
                 </CollapsibleSection>
               )}

@@ -77,6 +77,23 @@ body { display: flex; flex-direction: column; }
 .map-unavailable-retry:hover { background: #033A75; }
 .map-unavailable-retry:focus-visible { outline: 3px solid var(--uc-gold); outline-offset: 2px; box-shadow: 0 0 0 5px var(--uc-blue); }
 
+/* ---------- The map's notices: across the top, above everything, put away with a button ---------- */
+.map-notice {
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1200;
+  box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px;
+  padding: 10px 14px; color: var(--text); background: #FFFFFF;
+  border: 2px solid var(--uc-blue); border-radius: var(--radius); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+}
+.map-notice-warning { border-color: #7A0019; }
+.map-notice p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.map-notice-actions { display: flex; align-items: center; gap: 10px; }
+.map-notice button { min-height: 44px; padding: 8px 14px; font: inherit; font-size: 15px; font-weight: 700; border-radius: var(--radius); cursor: pointer; }
+.map-notice-go { color: #FFFFFF; background: var(--uc-blue); border: 2px solid var(--uc-blue); }
+.map-notice-go:hover { background: #033A75; }
+.map-notice-plain { color: var(--uc-blue); background: #FFFFFF; border: 2px solid var(--uc-blue); }
+.map-notice button:focus-visible { outline: 3px solid var(--uc-gold); outline-offset: 2px; box-shadow: 0 0 0 5px var(--uc-blue); }
+
 /* ---------- Layout ---------- */
 .app {
   position: relative; /* the editor's toolbar is placed against it, whatever the layout */

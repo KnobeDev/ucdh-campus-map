@@ -154,13 +154,26 @@ function applyEdits(edits) {
   window.ENTRANCES  = Object.values(edits.entrances || {});
   window.CROSSWALKS = Object.values(edits.crosswalks || {});
   window.POIS       = Object.values(edits.pois || {});
-  // Construction zones — only the ones not yet expired. pruneExpiredZones in
-  // readEdits already drops stale ones on disk, but a defensive filter here
-  // protects against future codepaths writing without going through readEdits.
+  // Construction zones: the ones in force today, from their first day to their last (the one
+  // rule both maps and campus-edits.js share: zoneState below). Routes go round these and only
+  // these. The ones still to start are kept apart: listed with the day they start, drawn as an
+  // outline, and in no route's way. (pruneExpiredZones in readEdits already drops ended ones on
+  // disk; the filter here also covers codepaths that write without going through readEdits.)
   const today = window.MapMode.campusToday();
-  window.CONSTRUCTION_ZONES = Object.values(edits.constructionZones || {})
-    .filter(z => !z.endDate || z.endDate >= today);
+  const zones = Object.values(edits.constructionZones || {});
+  window.CONSTRUCTION_ZONES = zones.filter(z => zoneState(z, today) === "active");
+  window.UPCOMING_ZONES = zones.filter(z => zoneState(z, today) === "upcoming");
 }
+
+/** Where a closure stands on a campus day: "upcoming", "active" (start <= today <= end) or
+ *  "ended". No start means already started; no end means until it is removed. The 2D map's copy
+ *  of campus-edits.js closureState; a test holds the two to the same answer. */
+function zoneState(z, today) {
+  if (z.endDate && z.endDate < today) return "ended";
+  if (z.startDate && z.startDate > today) return "upcoming";
+  return "active";
+}
+window.zoneState = zoneState;
 
 function edgeKey(e) {
   const [a, b] = e;

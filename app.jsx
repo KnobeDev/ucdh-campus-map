@@ -198,7 +198,70 @@ function App({ basemap }) {
         />
       )}
       {mode.editor && <TweaksPanelInner tweaks={tweaks} setTweak={setTweak} />}
+      <MapNotices routeShowing={!!(routeFromId && routeToId)} />
     </main>
+  );
+}
+
+/** What the map says when it has loaded: its closures and events, in one sentence each. */
+function loadMessage(notices) {
+  const zones = (window.CONSTRUCTION_ZONES || []).length;
+  const later = (window.UPCOMING_ZONES || []).length;
+  const events = (window.CAMPUS_EVENTS || []).length;
+  return [
+    "The map has loaded.",
+    zones ? `${zones} construction area${zones === 1 ? " is" : "s are"} closed; directions go around ${zones === 1 ? "it" : "them"}.` : "",
+    later ? `${later} more start${later === 1 ? "s" : ""} later.` : "",
+    zones || later ? "Each is listed under Construction." : "",
+    events ? `${events} event${events === 1 ? " is" : "s are"} listed under Events.` : "",
+    notices.failed ? notices.words.failed : "",
+  ].filter(Boolean).join(" ");
+}
+
+// The map's own notices (site map): what loaded, in a live region; a plain warning when the
+// latest closures could not be loaded; and, when the site has something newer than this open
+// map, an offer to reload. Nothing here moves focus, and the map never changes by itself: the
+// visitor reloads when they choose (SC 2.2.2).
+function MapNotices({ routeShowing }) {
+  const notices = window.MAP_NOTICES;
+  const [said, setSaid] = useS("");
+  const [changed, setChanged] = useS(false);
+  const [warningOpen, setWarningOpen] = useS(true);
+  // The live region is on the page, empty, before its text arrives: that is what gets it read.
+  useE(() => {
+    if (!notices) return undefined;
+    const t = setTimeout(() => setSaid(loadMessage(notices)), 400);
+    return () => clearTimeout(t);
+  }, []);
+  useE(() => {
+    if (!notices || !notices.watch) return undefined;
+    const watching = notices.watch(() => setChanged(true));
+    return () => { if (watching) watching.stop(); };
+  }, []);
+  if (!notices) return null;
+  const w = notices.words;
+  const changedText = w.changed + (routeShowing ? ` ${w.route}` : "");
+  return (
+    <React.Fragment>
+      <p className="sr-only" role="status">{changed ? `${changedText} The ${w.reload} button is at the top of the page.` : said}</p>
+      {notices.failed && warningOpen && !changed && (
+        <section className="map-notice map-notice-warning" aria-label="Map notice">
+          <p>{w.failed}</p>
+          <div className="map-notice-actions">
+            <button type="button" className="map-notice-plain" onClick={() => setWarningOpen(false)}>Close</button>
+          </div>
+        </section>
+      )}
+      {changed && (
+        <section className="map-notice" aria-label="Map notice">
+          <p>{changedText}</p>
+          <div className="map-notice-actions">
+            <button type="button" className="map-notice-go" onClick={() => window.location.reload()}>{w.reload}</button>
+            <button type="button" className="map-notice-plain" onClick={() => setChanged(false)}>Not now</button>
+          </div>
+        </section>
+      )}
+    </React.Fragment>
   );
 }
 
@@ -259,7 +322,33 @@ async function boot() {
       root.render(<App basemap={null} />);
       return;
     }
-    const data = await window.SiteData.load();
+    const released = await window.SiteData.load();
+    // What an admin has published on the site since the release (campus-edits-loader.js),
+    // combined in before the map's records are made, so the lists, the drawing and the routes
+    // all agree. The request has its own short limit and every failure is an answer.
+    const E = window.CampusEdits, L = window.CampusEditsLoader;
+    const ask = () => (E && L
+      ? L.load({ url: mode.editsUrl, edits: E, bounds: L.boundsOf(released.meta.frame2d, window.MAP_IMG.w, window.MAP_IMG.h) || undefined })
+      : Promise.resolve({ status: mode.editsUrl ? "failed" : "off", doc: null, version: null, hash: null, reason: "scripts missing" }));
+    const edits = await ask();
+    if (edits.status === "failed") console.warn("[map] the published closures were not loaded:", edits.reason);
+    const combined = window.SiteData.withEdits(released, edits, E);
+    combined.skipped.forEach((s) => console.warn(`[map] the edit ${s.id} no longer applies to this release (${s.reason}).`));
+    const data = combined.data;
+    window.CAMPUS_EVENTS = combined.events;
+    const showing = E && L ? L.signature(edits, data.construction, E) : null;
+    window.MAP_NOTICES = {
+      words: L ? L.WORDS : { failed: "", changed: "", route: "", reload: "Reload map" },
+      failed: edits.status === "failed",
+      // tell the open map, once, when the site has something newer; a check that fails says nothing
+      watch: mode.editsUrl && E && L && showing != null ? (onChange) => L.watch({
+        showing, onChange,
+        check: async () => {
+          const now = await ask();
+          return now.status === "failed" ? null : L.signature(now, window.SiteData.withEdits(released, now, E).data.construction, E);
+        },
+      }) : null,
+    };
     const built = window.SiteData.siteEdits(data, {
       buildings: window.BASE_BUILDINGS, nodes: window.BASE_NODES, edges: window.BASE_EDGES, shuttle: window.BASE_SHUTTLE,
       frame: window.MAP_IMG,

@@ -10,15 +10,20 @@ const ROOT = path.join(__dirname, "..", "..");
 const SiteData = require(path.join(ROOT, "site-data.js"));
 const MapMode = require(path.join(ROOT, "map-mode.js"));
 
-/** The site build's 2D app, as far as routing goes. Returns its `window`. */
-function loadSiteMap() {
+/**
+ * The site build's 2D app, as far as routing goes. Returns its `window`.
+ * @param {object} [opts]
+ * @param {object} [opts.doc] a published-edits document, combined in as app.jsx's boot does
+ * @param {string} [opts.today] the campus day the map believes it is (YYYY-MM-DD)
+ */
+function loadSiteMap({ doc = null, today = null } = {}) {
   const mem = new Map();
   const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
   const win = { console, setTimeout, clearTimeout, navigator: { userAgent: "node" } };
   win.window = win;
   win.globalThis = win;
   win.React = { useState: (v) => [v, () => {}], useEffect: () => {}, useRef: () => ({ current: null }), useMemo: (f) => f(), useCallback: (f) => f, createElement: () => null, Fragment: "f" };
-  win.MapMode = { current: { site: true, editor: false, storedEdits: false, drawnBasemap: true, floorPlans: false }, storage: () => storage, campusToday: MapMode.campusToday };
+  win.MapMode = { current: { site: true, editor: false, storedEdits: false, drawnBasemap: true, floorPlans: false }, storage: () => storage, campusToday: today ? () => today : MapMode.campusToday };
   win.document = { addEventListener() {}, documentElement: { setAttribute() {} } };
   win.addEventListener = () => {};
   win.dispatchEvent = () => {};
@@ -41,7 +46,12 @@ function loadSiteMap() {
   const labelsTo = map.indexOf("// ---- end of map labels ----");
   if (labelsFrom >= 0 && labelsTo > labelsFrom) vm.runInContext(map.slice(labelsFrom, labelsTo), ctx, { filename: "map.jsx (map labels)" });
 
-  const data = JSON.parse(fs.readFileSync(path.join(ROOT, "3d", "campus-data.site.json"), "utf8"));
+  const released = JSON.parse(fs.readFileSync(path.join(ROOT, "3d", "campus-data.site.json"), "utf8"));
+  const CampusEdits = require(path.join(ROOT, "campus-edits.js"));
+  win.CampusEdits = CampusEdits;
+  const combined = SiteData.withEdits(released, doc ? { status: "ok", doc } : { status: "off", doc: null }, CampusEdits, today ? `${today}T12:00` : undefined);
+  const data = combined.data;
+  win.CAMPUS_EVENTS = combined.events;
   const get = (name) => vm.runInContext(name, ctx);
   const built = SiteData.siteEdits(data, {
     buildings: get("BASE_BUILDINGS"), nodes: get("BASE_NODES"), edges: get("BASE_EDGES"), shuttle: get("BASE_SHUTTLE"), frame: get("MAP_IMG"),

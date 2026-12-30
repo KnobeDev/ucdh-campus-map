@@ -554,6 +554,25 @@ function CampusMap({
           );
         })}
 
+        {/* Closures still to start: an outline and the day, no stripes. Nothing routes round them yet. */}
+        {showConstruction && !(editMode && editSubMode === "construction") && (window.UPCOMING_ZONES || []).map(z => {
+          if (!z.points || z.points.length < 3) return null;
+          const cx = z.points.reduce((s, p) => s + p[0], 0) / z.points.length;
+          const cy = z.points.reduce((s, p) => s + p[1], 0) / z.points.length;
+          const starts = (window.CampusEdits && window.CampusEdits.longDate(z.startDate)) || z.startDate;
+          return (
+            <g key={z.id} pointerEvents="none" className="cz-upcoming">
+              <polygon points={z.points.map(p => p.join(",")).join(" ")} fill="#FFF8E0" fillOpacity="0.55" stroke="#7A0019" strokeWidth="1.5" strokeDasharray="6 4" />
+              <title>{`Construction: ${z.name} · starts on ${starts}`}</title>
+              <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle"
+                fontSize="9" fontWeight="800" fill="#7A0019"
+                stroke="#FFF8E0" strokeWidth="2.5" paintOrder="stroke">
+                {`FROM ${String(starts).toUpperCase()}`}
+              </text>
+            </g>
+          );
+        })}
+
         {/* Crosswalks */}
         {showCrosswalks && !(editMode && editSubMode === "crosswalks") && (window.CROSSWALKS || []).map(xw => (
           <g key={xw.id} pointerEvents="none"
